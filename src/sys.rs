@@ -14,7 +14,11 @@ extern "C" {
     pub fn gtk_window_set_keep_above(w: Ptr, b: i32);
     pub fn gtk_window_set_skip_taskbar_hint(w: Ptr, b: i32);
     pub fn gtk_window_set_decorated(w: Ptr, b: i32);
-    pub fn gtk_window_resize(w: Ptr, x: i32, y: i32);
+    pub fn gtk_widget_hide(w: Ptr);
+    pub fn gtk_widget_input_shape_combine_region(w: Ptr, region: Ptr);
+    pub fn cairo_region_create_rectangle(rect: *const [i32; 4]) -> Ptr;
+    pub fn cairo_region_destroy(region: Ptr);
+    pub fn gtk_widget_queue_draw_area(w: Ptr, x: i32, y: i32, width: i32, height: i32);
     pub fn gtk_window_move(w: Ptr, x: i32, y: i32);
     pub fn gtk_window_get_position(w: Ptr, x: *mut i32, y: *mut i32);
     pub fn gtk_widget_set_visual(w: Ptr, v: Ptr);
@@ -32,7 +36,7 @@ extern "C" {
         data: Ptr,
         destroy: Ptr,
         flags: i32,
-    ) -> u64;
+    ) -> std::ffi::c_ulong;
     pub fn g_timeout_add(ms: u32, cb: extern "C" fn(Ptr) -> i32, data: Ptr) -> u32;
     pub fn gdk_screen_get_default() -> Ptr;
     pub fn gdk_screen_get_rgba_visual(s: Ptr) -> Ptr;
@@ -47,8 +51,8 @@ extern "C" {
     pub fn gtk_clipboard_get(atom: Ptr) -> Ptr;
     pub fn gtk_clipboard_set_text(c: Ptr, s: Str, len: i32);
     pub fn XOpenDisplay(s: Str) -> Ptr;
-    pub fn XKeysymToKeycode(d: Ptr, s: u64) -> u8;
-    pub fn XTestFakeKeyEvent(d: Ptr, k: u32, b: i32, t: u64) -> i32;
+    pub fn XKeysymToKeycode(d: Ptr, s: std::ffi::c_ulong) -> u8;
+    pub fn XTestFakeKeyEvent(d: Ptr, k: u32, b: i32, t: std::ffi::c_ulong) -> i32;
     pub fn XFlush(d: Ptr) -> i32;
     pub fn XCloseDisplay(d: Ptr) -> i32;
     pub fn g_object_unref(o: Ptr);

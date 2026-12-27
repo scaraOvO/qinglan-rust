@@ -1,2 +1,3 @@
-dist/install-*.sh -text -diff linguist-generated=true
+dist/install-*.sh text eol=lf linguist-generated=true
+dist/*/*.tar.gz binary
 assets/words.gz binary

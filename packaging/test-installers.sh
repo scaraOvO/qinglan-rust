@@ -7,6 +7,7 @@ trap 'rm -rf -- "$testdir"' EXIT
 export HOME="$testdir/test home" XDG_DATA_HOME="$testdir/data"
 export PATH="$testdir/bin:$PATH"
 mkdir -p "$HOME" "$testdir/bin"
+ln -s "$PWD/dist/0.4.0" "$testdir/0.4.0"
 printf '#!/bin/bash\necho "$*" >> "$HOME/commands"\n' > "$testdir/bin/sudo"
 printf '#!/bin/bash\nexit 1\n' > "$testdir/bin/pacman"
 cp "$testdir/bin/pacman" "$testdir/bin/dpkg-query"
@@ -27,12 +28,17 @@ for system in debian arch; do
       arch/*) grep -F 'pacman -S --needed --noconfirm gtk3 librsvg libxtst gtk-layer-shell xkeyboard-config noto-fonts-cjk ttf-opensans' "$HOME/commands" ;;
     esac
     cmp "$HOME/.local/bin/qinglan" target/x86_64-unknown-linux-gnu/release/qinglan
+    test -s "$XDG_DATA_HOME/icons/hicolor/scalable/apps/qinglan-rust.svg"
     desktop-file-validate "$XDG_DATA_HOME/applications/qinglan-rust.desktop"
     bash "$testdir/test.sh" >/dev/null
     bash "$testdir/test.sh" --uninstall >/dev/null
     [[ ! -e $HOME/.local/bin/qinglan && ! -e $XDG_DATA_HOME/applications/qinglan-rust.desktop ]]
   done
 done
-sed -e 's|^source /etc/os-release|ID=arch|' -e '/^echo ".*payload.tar.gz/s/^echo "./echo "XX/' "$file" > "$testdir/corrupt"
-if bash "$testdir/corrupt" >/dev/null 2>&1; then exit 1; fi
-echo '安装、重复安装、菜单格式、卸载与损坏检测通过。'
+for machine in arm64 armhf; do
+  sed -e 's|^source /etc/os-release|ID=debian; VERSION_ID=13|' -e "s/machine=\$(dpkg --print-architecture)/machine=$machine/" dist/install-debian.sh > "$testdir/test.sh"
+  bash "$testdir/test.sh" --check
+done
+sed 's/; hash=/; hash=00/' "$testdir/test.sh" > "$testdir/corrupt"
+if bash "$testdir/corrupt" --check >/dev/null 2>&1; then exit 1; fi
+echo '安装、重复安装、图标、菜单格式、卸载、架构选择与损坏检测通过。'

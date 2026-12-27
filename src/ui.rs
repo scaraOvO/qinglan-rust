@@ -8,6 +8,9 @@ use crate::{
 };
 
 pub const LETTERS: [&str; 3] = ["qwertyuiop", "asdfghjkl", "zxcvbnm"];
+const NUMBERS: [&str; 3] = ["1234567890", "!@#$%^&*()", "-_=+\\|/"];
+const ASCII: [&str; 3] = [r#"[]{}<>:;"'"#, r#"/\|?`~.,_-"#, "+=()*&#"];
+const OTHER: [&str; 3] = ["！？，。；：、…—·", "“”‘’《》【】（）", "￥€£×÷±√"];
 pub struct Ui<'a, 'b> {
     pub c: Canvas<'a>,
     pub state: &'b Input,
@@ -168,11 +171,8 @@ impl Ui<'_, '_> {
                     false,
                 );
             }
-            if s.layer {
+            if s.desktop {
                 self.action(R(1010., 310., 60., 56.), Hide, "hide", 30., false)
-            }
-            if s.desktop && !s.layer {
-                self.action(R(1010., 310., 60., 56.), Drag, "drag", 26., false)
             }
         } else {
             let mut x = 46.;
@@ -185,7 +185,7 @@ impl Ui<'_, '_> {
             }
             for (n, &(word, _)) in s.choices.iter().enumerate() {
                 let w = (44. + self.c.width(word, 30., true)).max(83.);
-                if x + w > if s.more { 878. } else { 1004. } {
+                if x + w > if s.more { 803. } else { 925. } {
                     break;
                 }
                 let r = R(x, 311., w, 55.);
@@ -221,6 +221,26 @@ impl Ui<'_, '_> {
                     false,
                 )
             }
+        }
+        if s.desktop {
+            let r = R(577., 310., 108., 56.);
+            let r = if s.form.is_empty() {
+                r
+            } else {
+                R(931., 310., 68., 56.)
+            };
+            self.c.fill(
+                r,
+                18.,
+                if self.pressed == Some(Drag) {
+                    self.press()
+                } else {
+                    self.col(0xb9e8df, 0x265955)
+                },
+                1.,
+            );
+            self.buttons.push((r, Drag));
+            self.c.icon(r, "drag", 31., self.col(0x006960, 0xa2f8e6));
         }
         self.c.fill(
             R(1081., 323., 1.6, 30.),
@@ -282,7 +302,14 @@ impl Ui<'_, '_> {
                 )
             }
             Period | Comma => self.c.text(
-                r.shift(if self.state.zh { 8. } else { 0. }, -3.),
+                r.shift(
+                    if self.state.zh && self.state.layout == Layout::Abc {
+                        8.
+                    } else {
+                        0.
+                    },
+                    -3.,
+                ),
                 label,
                 34.,
                 ink,
@@ -302,23 +329,7 @@ impl Ui<'_, '_> {
             self.header()
         }
         if s.hidden {
-            if s.desktop {
-                let r = R(4., 284., 96., 44.);
-                self.c.fill(
-                    r,
-                    21.,
-                    if self.pressed == Some(Hide) {
-                        self.press()
-                    } else {
-                        0x008e84
-                    },
-                    1.,
-                );
-                self.buttons.push((r, Hide));
-                self.c.icon(r, "up", 29., 0xffffff);
-            } else {
-                self.action(R(548., 626., 104., 78.), Hide, "hide", 40., true);
-            }
+            self.action(R(548., 626., 104., 78.), Hide, "hide", 40., true);
             return;
         }
         for i in 1..=14 {
@@ -358,14 +369,15 @@ impl Ui<'_, '_> {
                     word,
                 )
             }
-            self.action(R(883., 310., 55., 56.), Prev, "left", 24., true);
-            self.action(R(944., 310., 55., 56.), Next, "right", 24., true);
+            self.action(R(805., 310., 55., 56.), Prev, "left", 24., true);
+            self.action(R(866., 310., 55., 56.), Next, "right", 24., true);
             return;
         }
         let rows = match s.layout {
             Layout::Abc => LETTERS,
-            Layout::Num => ["1234567890", "@#￥%&-+()", "/：；！？、…"],
-            Layout::Extra => ["~`|•√π÷×{}", "€$£^*=<>_", "[]“”《》—"],
+            Layout::Num => NUMBERS,
+            Layout::Extra => ASCII,
+            Layout::Other => OTHER,
             Layout::Faces => ["☺☻♡♥★☆✿☀☁☂", "☃☾♪♫☕✈⚑⚡✌", "✔✘∞◉◎△◇"],
         };
         for (i, row) in rows.iter().enumerate() {
@@ -392,23 +404,42 @@ impl Ui<'_, '_> {
         self.key(
             R(44., 556., 156.6, 76.),
             if abc { Shift } else { Alt },
-            if s.layout == Layout::Num {
-                "#+="
-            } else {
-                "123"
+            match s.layout {
+                Layout::Num => "#+=",
+                Layout::Extra => "更多",
+                _ => "123",
             },
         );
         self.key(R(999.4, 556., 156.6, 76.), Back, "");
         for (x, w, k, title) in [
             (44., 142., Num, if abc { "123" } else { "ABC" }),
             (198., 95., Faces, ""),
-            (305., 90., Comma, if s.zh { "，" } else { "," }),
+            (305., 90., Comma, if s.zh && abc { "，" } else { "," }),
             (407., 384., Space, ""),
-            (803., 90., Period, if s.zh { "。" } else { "." }),
+            (803., 90., Period, if s.zh && abc { "。" } else { "." }),
             (905., 104., Lang, ""),
             (1021., 135., Enter, ""),
         ] {
             self.key(R(x, 644., w, 76.), k, title)
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn complete_ascii() {
+        let keys = [NUMBERS, ASCII].concat().join("");
+        for c in '!'..='~' {
+            if c.is_ascii_punctuation() {
+                assert!(keys.contains(c), "{c}")
+            }
+        }
+        for rows in [NUMBERS, ASCII, OTHER] {
+            for (row, max) in rows.iter().zip([10, 10, 7]) {
+                assert!(row.chars().count() <= max)
+            }
         }
     }
 }

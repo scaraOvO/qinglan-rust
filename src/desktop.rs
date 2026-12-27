@@ -8,7 +8,7 @@ impl Desktop {
     }
     fn key(&self, sym: u64, down: bool) {
         unsafe {
-            let code = XKeysymToKeycode(self.0, sym);
+            let code = XKeysymToKeycode(self.0, sym as _);
             if code != 0 {
                 XTestFakeKeyEvent(self.0, code.into(), down as i32, 0);
             }
@@ -27,14 +27,19 @@ impl Desktop {
             Output::Left => (0, 0xff51),
             Output::Right => (0, 0xff53),
             Output::Enter => (0, 0xff0d),
-            Output::Text(t)
-                if t.len() == 1 && (t.as_bytes()[0].is_ascii_alphanumeric() || t == " ") =>
-            {
+            Output::Text(t) if t.len() == 1 && t.is_ascii() => {
                 let ch = t.as_bytes()[0];
-                (
-                    if ch.is_ascii_uppercase() { 0xffe1 } else { 0 },
-                    ch.to_ascii_lowercase() as u64,
-                )
+                // US layout. XKeysymToKeycode alone does not press Shift.
+                let shifted = br#"~!@#$%^&*()_+{}|:"<>?"#;
+                let base = br#"`1234567890-=[]\;',./"#;
+                if let Some(index) = shifted.iter().position(|c| *c == ch) {
+                    (0xffe1, base[index] as u64)
+                } else {
+                    (
+                        if ch.is_ascii_uppercase() { 0xffe1 } else { 0 },
+                        ch.to_ascii_lowercase() as u64,
+                    )
+                }
             }
             Output::Text(t) => {
                 unsafe {

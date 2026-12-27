@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Qinglan 0.3.0 • standalone installer for @OS@ x86_64
+# Qinglan @VERSION@ • installer for @OS@ (x86_64, ARM64, ARMv7 hard-float)
 set -euo pipefail
 fail() { echo "青岚：$*" >&2; exit 1; }
 target=@OS@
@@ -13,6 +13,7 @@ esac
 bin="$HOME/.local/bin/qinglan"
 app="$HOME/.local/share/qinglan-rust"
 menu="${XDG_DATA_HOME:-$HOME/.local/share}/applications/qinglan-rust.desktop"
+icon="${XDG_DATA_HOME:-$HOME/.local/share}/icons/hicolor/scalable/apps/qinglan-rust.svg"
 marker="$app/installed.sha256"
 if [[ -e $bin || -L $bin ]]; then
   [[ -f $marker && ! -L $bin && -f $bin ]] || fail "发现非本安装器管理的 $bin，已停止。"
@@ -23,14 +24,26 @@ if [[ -e $menu || -L $menu ]]; then
 fi
 if [[ $mode == --uninstall ]]; then
   [[ -f $marker ]] || fail "找不到安装记录。"
-  rm -f -- "$bin" "$menu" "$marker" "$app/jieba-LICENSE.txt" "$app/pypinyin-LICENSE.txt"
+  rm -f -- "$bin" "$menu" "$icon" "$marker" "$app/jieba-LICENSE.txt" "$app/pypinyin-LICENSE.txt"
   rmdir -- "$app" 2>/dev/null || true
   echo "已卸载青岚，保留系统依赖。"
   exit 0
 fi
-[[ $(uname -m) == x86_64 ]] || fail "此预编译包仅适用于 x86_64。"
 source /etc/os-release
-[[ $ID == "$target" ]] || fail "此脚本适用于 $target，当前系统是 $ID。"
+[[ $ID == "$target" || ( $target == arch && $ID == archarm ) ]] || fail "此脚本适用于 $target，当前系统是 $ID。"
+machine=$(uname -m)
+if [[ $target == debian ]]; then
+  machine=$(dpkg --print-architecture)
+elif [[ $machine == aarch64 && $(getconf LONG_BIT) == 32 ]]; then
+  machine=armv7l
+fi
+case "$machine" in
+  amd64|x86_64) arch=x86_64; hash=@x86_64@ ;;
+  aarch64|arm64) arch=arm64; hash=@arm64@ ;;
+  armv7l|armv7h|armv8l|armhf) arch=armv7; hash=@armv7@ ;;
+  *) fail "不支持 $machine。需要 x86_64、ARM64 或 ARMv7 硬浮点。" ;;
+esac
+echo "青岚 @VERSION@ · $arch"
 missing=()
 case "$target" in
   debian)
@@ -48,11 +61,16 @@ case "$target" in
 esac
 tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
-base64 -d > "$tmp/payload.tar.gz" <<'QINGLAN_PAYLOAD'
-@PAYLOAD@
-QINGLAN_PAYLOAD
-echo "@HASH@  $tmp/payload.tar.gz" | sha256sum -c -
-tar -xzf "$tmp/payload.tar.gz" -C "$tmp" --no-same-owner qinglan jieba-LICENSE.txt pypinyin-LICENSE.txt
+file="@VERSION@/qinglan-$arch.tar.gz"
+local_file="$(dirname "$(realpath "$0")")/$file"
+if [[ -f $local_file ]]; then
+  cp -- "$local_file" "$tmp/payload.tar.gz"
+else
+  command -v curl >/dev/null || fail "请先安装 curl 或下载包含 dist 的完整项目。"
+  curl -fsSL --retry 3 "https://raw.githubusercontent.com/scaraOvO/qinglan-rust/main/dist/$file" -o "$tmp/payload.tar.gz"
+fi
+echo "$hash  $tmp/payload.tar.gz" | sha256sum -c -
+tar -xzf "$tmp/payload.tar.gz" -C "$tmp" --no-same-owner qinglan jieba-LICENSE.txt pypinyin-LICENSE.txt qinglan.svg
 if ((${#missing[@]})); then echo "缺少依赖：${missing[*]}"; fi
 if [[ $mode == --check ]]; then echo '系统和内置包校验完成，未安装。'; exit 0; fi
 if ((${#missing[@]})); then
@@ -64,7 +82,7 @@ if ((${#missing[@]})); then
     sudo pacman -S --needed --noconfirm "${missing[@]}"
   fi
 fi
-mkdir -p -- "$(dirname "$bin")" "$app" "$(dirname "$menu")"
+mkdir -p -- "$(dirname "$icon")" "$(dirname "$bin")" "$app" "$(dirname "$menu")"
 stage=$(mktemp -d "$(dirname "$bin")/.qinglan.XXXXXXXX")
 trap 'rm -rf -- "$tmp" "$stage"' EXIT
 install -m755 "$tmp/qinglan" "$stage/qinglan"
@@ -77,13 +95,23 @@ Name=青岚屏幕键盘
 Keywords=青岚;输入法;屏幕键盘;qinglan;keyboard;
 Comment=屏幕键盘，支持 Niri 和 X11
 Exec=sh -c "exec \\"\\$HOME/.local/bin/qinglan\\""
-Icon=input-keyboard
+Icon=qinglan-rust
 Categories=Utility;Accessibility;
 Terminal=false
 X-Qinglan-Managed=true
+Actions=Show;Quit;
+
+[Desktop Action Show]
+Name=显示键盘
+Exec=sh -c "exec \\"\\$HOME/.local/bin/qinglan\\" --show"
+
+[Desktop Action Quit]
+Name=退出青岚
+Exec=sh -c "exec \\"\\$HOME/.local/bin/qinglan\\" --quit"
 DESKTOP
 mv -fT -- "$stage/qinglan" "$bin"
 sha256sum < "$bin" | cut -d' ' -f1 > "$marker"
+install -m644 "$tmp/qinglan.svg" "$icon"
 install -m644 "$tmp/menu" "$menu"
-echo "安装完成。请在应用菜单搜索“青岚屏幕键盘”，或运行 $bin。"
-echo "Niri 使用 Wayland 虚拟键盘，X11 输入中文和符号会覆盖剪贴板。"
+echo "已安装至 $bin。启动后点击托盘中的青岚图标切换键盘。"
+echo "无托盘时运行 $bin --toggle。若旧版正在运行，请先退出旧版。"

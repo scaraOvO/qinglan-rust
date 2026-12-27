@@ -2,6 +2,7 @@ mod desktop;
 mod input;
 mod paint;
 mod sys;
+mod tray;
 mod ui;
 mod wayland;
 use crate::{
@@ -27,6 +28,9 @@ struct Press {
 }
 struct App {
     win: Ptr,
+    shown: bool,
+    timer_active: bool,
+    panel: [i32; 4],
     art: Art,
     model: Input,
     buttons: Vec<(Rect, Key)>,
@@ -36,9 +40,29 @@ struct App {
     next_output: Instant,
 }
 impl App {
+    fn schedule(&mut self) {
+        if !self.timer_active {
+            self.timer_active = true;
+            unsafe {
+                g_timeout_add(12, tick, nil());
+            }
+        }
+    }
+    fn visible(&mut self, show: bool) {
+        self.press = None;
+        self.shown = show;
+        unsafe {
+            if show {
+                gtk_widget_show(self.win);
+                self.refresh()
+            } else {
+                gtk_widget_hide(self.win)
+            }
+        }
+    }
     fn scale(&self) -> (f64, f64) {
-        if self.model.hidden && self.model.desktop {
-            return (1., 1.);
+        if self.model.layer {
+            return (self.panel[2] as f64 / 1200., self.panel[3] as f64 / 480.);
         }
         unsafe {
             (
@@ -49,20 +73,59 @@ impl App {
         }
     }
     fn refresh(&self) {
-        unsafe { gtk_widget_queue_draw(self.win) }
+        unsafe {
+            let [x, y, w, h] = self.panel;
+            if self.model.layer && w > 0 {
+                gtk_widget_queue_draw_area(self.win, x, y, w, h)
+            } else {
+                gtk_widget_queue_draw(self.win)
+            }
+        }
+    }
+    // Wayland reports surface-local coordinates. Keep one stable coordinate system
+    // while moving, and let the compositor forward every outside event to other apps.
+    fn place(&mut self, pos: Option<(i32, i32)>) {
+        unsafe {
+            let sw = gtk_widget_get_allocated_width(self.win);
+            let sh = gtk_widget_get_allocated_height(self.win);
+            let (w, h) = panel_size(sw, sh);
+            let [a, b, old_w, _] = self.panel;
+            let (x, y) = pos.unwrap_or_else(|| {
+                if old_w == 0 {
+                    ((sw - w) / 2, sh - h)
+                } else {
+                    (a, b)
+                }
+            });
+            let rect = [x.clamp(0, sw - w), y.clamp(0, sh - h), w, h];
+            if self.panel == rect {
+                return;
+            }
+            if old_w != 0 {
+                self.refresh()
+            }
+            self.panel = rect;
+            let [x, y, w, h] = rect;
+            let bounds = [
+                x + w * 22 / 1200,
+                y + h * 5 / 480,
+                w * 1156 / 1200,
+                h * 454 / 480,
+            ];
+            let region = cairo_region_create_rectangle(&bounds);
+            gtk_widget_input_shape_combine_region(self.win, region);
+            cairo_region_destroy(region);
+            self.refresh()
+        }
     }
     fn run(&mut self, k: Key) {
+        if self.model.desktop && k == Key::Hide {
+            self.visible(false);
+            return;
+        }
         self.model.run(k);
-        if k == Key::Hide && self.model.layer {
-            unsafe {
-                let (w, h) = if self.model.hidden {
-                    (104, 52)
-                } else {
-                    panel_size(gdk_screen_get_default())
-                };
-                gtk_widget_set_size_request(self.win, w, h);
-                gtk_window_resize(self.win, w, h);
-            }
+        if !self.model.queue.is_empty() {
+            self.schedule()
         }
         if k == Key::Close {
             unsafe { gtk_main_quit() }
@@ -71,19 +134,26 @@ impl App {
     }
     fn point(&mut self, kind: i32, x: f64, y: f64, rx: f64, ry: f64) {
         let (sx, sy) = self.scale();
+        let (px, py) = (x, y);
+        let (x, y) = (x - self.panel[0] as f64, y - self.panel[1] as f64);
         let (x, y) = (x / sx, y / sy + if self.model.desktop { 280. } else { 0. });
         match kind {
             4 => {
                 if let Some(&(_, key)) = self.buttons.iter().rev().find(|(r, _)| r.hit(x, y)) {
                     let (mut a, mut b) = (0, 0);
-                    if key == Key::Drag {
+                    if key == Key::Drag && !self.model.layer {
                         unsafe { gtk_window_get_position(self.win, &mut a, &mut b) }
                     }
+                    self.schedule();
                     self.press = Some(Press {
                         key,
                         x,
                         y,
-                        offset: (rx - a as f64, ry - b as f64),
+                        offset: if self.model.layer {
+                            (x * sx, (y - 280.) * sy)
+                        } else {
+                            (rx - a as f64, ry - b as f64)
+                        },
                         consumed: false,
                         repeat: Instant::now() + Duration::from_millis(440),
                     });
@@ -93,6 +163,10 @@ impl App {
             3 => {
                 if let Some(p) = &mut self.press {
                     match p.key {
+                        Key::Drag if self.model.layer => {
+                            let (dx, dy) = p.offset;
+                            self.place(Some(((px - dx).round() as i32, (py - dy).round() as i32)));
+                        }
                         Key::Drag => unsafe {
                             let screen = gdk_screen_get_default();
                             let w = gdk_screen_get_width(screen)
@@ -181,6 +255,15 @@ fn with_app(f: impl FnOnce(&mut App)) {
 }
 extern "C" fn draw(_: Ptr, c: Ptr, _: Ptr) -> i32 {
     with_app(|a| {
+        if a.model.layer {
+            a.place(None);
+            unsafe {
+                cairo_set_operator(c, 0);
+                cairo_paint(c);
+                cairo_set_operator(c, 2);
+                cairo_translate(c, a.panel[0] as f64, a.panel[1] as f64);
+            }
+        }
         let scale = a.scale();
         let canvas = unsafe { Canvas::new(c, &mut a.art, scale, a.model.desktop, a.model.night) };
         Ui {
@@ -233,24 +316,63 @@ extern "C" fn quit(_: Ptr, _: Ptr) {
     unsafe { gtk_main_quit() }
 }
 extern "C" fn tick(_: Ptr) -> i32 {
-    with_app(App::tick);
-    1
+    let mut keep = true;
+    with_app(|a| {
+        a.tick();
+        keep = a.press.is_some() || !a.model.queue.is_empty();
+        a.timer_active = keep;
+    });
+    keep as i32
 }
-unsafe fn panel_size(screen: Ptr) -> (i32, i32) {
-    let (sw, sh) = (gdk_screen_get_width(screen), gdk_screen_get_height(screen));
-    let w = 1200.min(sw).min(sh * 3 / 2);
-    (w, (w * 2 / 5).min(sh * 42 / 100))
+fn panel_size(sw: i32, sh: i32) -> (i32, i32) {
+    let w = 1100
+        .min(sw.min((sw * 83 / 100).max(780)))
+        .min(sh * 3 / 2)
+        .max(1);
+    (w, (w * 2 / 5).min(sh * 42 / 100).max(1))
 }
 fn main() {
     let args: Vec<_> = std::env::args().skip(1).collect();
-    if args
-        .iter()
-        .any(|a| !matches!(a.as_str(), "--desktop" | "--demo" | "--dark"))
-    {
-        println!("qinglan [--dark] [--demo]\n默认打开屏幕键盘，--demo 仅供试打。");
+    if args.iter().any(|a| a == "--version") {
+        println!(
+            "qinglan {} {}",
+            env!("CARGO_PKG_VERSION"),
+            std::env::consts::ARCH
+        );
+        return;
+    }
+    if args.iter().any(|a| {
+        !matches!(
+            a.as_str(),
+            "--desktop" | "--demo" | "--dark" | "--show" | "--toggle" | "--hide" | "--quit"
+        )
+    }) {
+        println!("qinglan 0.4.0 [--show|--toggle|--hide|--quit] [--dark] [--demo]\n默认仅驻留托盘，点击键盘图标显示或隐藏。");
         return;
     }
     let dock = !args.iter().any(|a| a == "--demo");
+    let flag = |name: &str| args.iter().any(|s| s == name);
+    let shown = !dock || flag("--show") || flag("--toggle") || flag("--desktop");
+    if dock {
+        let command = if flag("--quit") {
+            c"Quit"
+        } else if flag("--hide") {
+            c"Hide"
+        } else if flag("--show") || flag("--desktop") {
+            c"Show"
+        } else {
+            c"Toggle"
+        };
+        match tray::start(command) {
+            Ok(false) => return,
+            Err(msg) if !shown => {
+                eprintln!("{msg} 无托盘时请用 qinglan --show");
+                std::process::exit(1)
+            }
+            Err(msg) => eprintln!("{msg}"),
+            Ok(true) => {}
+        }
+    }
     let layer = dock
         && (std::env::var("XDG_SESSION_TYPE").as_deref() == Ok("wayland")
             || std::env::var_os("WAYLAND_DISPLAY").is_some_and(|v| !v.is_empty()));
@@ -273,6 +395,7 @@ fn main() {
         let win = gtk_window_new(0);
         let screen = gdk_screen_get_default();
         let (sw, sh) = (gdk_screen_get_width(screen), gdk_screen_get_height(screen));
+        tray::set_icon(win);
         gtk_window_set_title(win, c"青岚 · 触屏输入法".as_ptr());
         gtk_widget_set_app_paintable(win, 1);
         let mut virtual_keys = None;
@@ -295,11 +418,9 @@ fn main() {
             gtk_window_set_keep_above(win, 1);
             gtk_window_set_decorated(win, 0);
             gtk_window_set_skip_taskbar_hint(win, 1);
-            let (w, h) = panel_size(screen);
-            gtk_window_set_default_size(win, w, h);
-            if layer {
-                gtk_widget_set_size_request(win, w, h)
-            } else {
+            if !layer {
+                let (w, h) = panel_size(sw, sh);
+                gtk_window_set_default_size(win, w, h);
                 gtk_window_move(win, (sw - w) / 2, sh - h)
             }
         } else {
@@ -321,6 +442,9 @@ fn main() {
         APP.with(|slot| {
             *slot.borrow_mut() = Some(App {
                 win,
+                shown,
+                timer_active: false,
+                panel: [0; 4],
                 model,
                 desktop,
                 virtual_keys,
@@ -330,8 +454,10 @@ fn main() {
                 next_output: Instant::now(),
             })
         });
-        g_timeout_add(12, tick, nil());
-        gtk_widget_show(win);
+
+        if shown {
+            gtk_widget_show(win)
+        }
         gtk_main();
         APP.with(|slot| slot.take());
     }

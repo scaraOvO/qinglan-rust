@@ -1,16 +1,18 @@
-# 青岚屏幕键盘 · Rust 0.3.0
+<img src="assets/qinglan.svg" width="88" alt="青岚图标">
 
-启动后在屏幕底部显示键盘。点击目标应用的输入框后，直接用青岚输入拼音、英文、数字和符号。词库内置，打字无需联网。
+# 青岚屏幕键盘 · 0.4.0
 
-![Niri 上使用青岚向 Mousepad 输入中文](docs/niri.png)
+Rust 编写的 Linux 悬浮触屏键盘，支持离线拼音、英文和符号。启动后只显示托盘图标，点击图标切换键盘。键盘浮在应用上方，保留目标应用的输入焦点和窗口大小。
 
-上图的白色窗口是 Mousepad 编辑器。青岚仅占底部键盘区域，Niri 会为键盘预留空间。
+![Niri 和 Waybar 实测，拖动键盘后向 Mousepad 输入符号](docs/floating.png)
 
-## 安装或从 0.2 升级
+[仅显示托盘](docs/tray.png) · [初次展开](docs/shown.png) · [图标 SVG](assets/qinglan.svg)
 
-先关闭旧版。以下命令适用于 x86_64，使用普通用户运行。两个安装脚本都包含预编译程序，先校验压缩包，再安装到 `~/.local/bin/qinglan`。只有补齐系统依赖时才调用 sudo。Arch 使用现有 pacman 数据库，请先确保系统已正常更新。
+## 安装或升级
 
-**Arch Linux / Niri**
+先退出旧版，以普通用户运行。安装脚本会将程序装到 `~/.local/bin/qinglan`，并添加应用菜单项与图标。仅在需要补齐依赖时调用 sudo。安装不会替你修改 Niri、状态栏或登录启动配置。
+
+**Arch Linux / Arch Linux ARM**（先确保系统已正常更新）
 
 ```bash
 curl -fL --retry 3 https://raw.githubusercontent.com/scaraOvO/qinglan-rust/main/dist/install-arch.sh -o install-arch.sh && bash install-arch.sh
@@ -22,51 +24,60 @@ curl -fL --retry 3 https://raw.githubusercontent.com/scaraOvO/qinglan-rust/main/
 curl -fL --retry 3 https://raw.githubusercontent.com/scaraOvO/qinglan-rust/main/dist/install-debian.sh -o install-debian.sh && bash install-debian.sh
 ```
 
-从应用菜单选择「青岚屏幕键盘」，或运行以下命令。
+| Linux 用户环境 | 下载的预编译包 |
+| --- | --- |
+| AMD64 / x86_64 | [x86_64](dist/0.4.0/qinglan-x86_64.tar.gz) |
+| AArch64 / ARM64 | [ARM64](dist/0.4.0/qinglan-arm64.tar.gz) |
+| ARMv7 / armhf 硬浮点 | [ARMv7](dist/0.4.0/qinglan-armv7.tar.gz) |
+
+运行环境需要 glibc 2.34 或更新版本、GTK 3、gtk-layer-shell 和发行版可用的系统依赖。ARMv7 包针对硬浮点 ABI，不能用于 ARMv6 或软浮点系统。Debian 使用 dpkg 判断用户空间架构，Arch 使用内核架构和用户空间位数。
+
+只下载脚本时，它会按架构获取对应包，并校验 SHA-256。完整仓库内运行 `bash dist/install-arch.sh` 或 `bash dist/install-debian.sh` 会优先使用相邻目录中的包。脚本支持 `--check` 检查和 `--uninstall` 卸载，卸载前请先退出程序。[校验值](dist/SHA256SUMS)
+
+## 使用
+
+1. 从应用菜单启动「青岚屏幕键盘」，或运行 `~/.local/bin/qinglan`。首次启动只在系统托盘显示青绿色键盘图标。再次启动同一程序会切换已运行实例。
+2. 点击目标输入框，点击托盘图标显示键盘。再次点击图标，或点击键盘工具栏上的收起按钮隐藏键盘。右上角 × 退出程序。
+3. 按住青绿色四向箭头拖动。位置限制在当前屏幕的可用区域内，收起再展开保留位置。拼音选词期间，拖动按钮在候选栏右侧。
+4. 按 **123** 输入数字与常用符号，按 **#+=** 输入半角括号、单双引号、反斜杠等，按 **更多** 输入中文标点和数学符号。前两页覆盖全部 32 个可打印 ASCII 标点。按 **ABC** 返回字母。
+5. 点候选词或按空格上屏，回车提交拼音字母。长按顶排字母输入数字，长按退格连续删除，滑动空格移动光标。
+
+## 状态栏与快捷键
+
+需要会话 D-Bus 和支持 StatusNotifierItem 的托盘。在 Waybar 的 `modules-right` 列表中保留或加入 `"tray"`，其他状态栏开启系统托盘模块即可。若看不到图标，可在终端运行以下命令。
 
 ```bash
-~/.local/bin/qinglan
+~/.local/bin/qinglan --toggle   # 显示或隐藏，未启动时立即显示
+~/.local/bin/qinglan --show     # 显示
+~/.local/bin/qinglan --hide     # 隐藏
+~/.local/bin/qinglan --quit     # 退出
 ```
 
-附加 `--dark` 可启动深色键盘。保留 `--desktop` 兼容旧快捷方式。只有 `--demo` 会打开独立的山景试打页。若仍显示旧窗口，请退出已运行的 0.2 进程，并确认使用上面的程序路径。
+在 Niri 配置现有的 `binds` 块中，可选添加一条快捷键绑定。
 
-可在执行安装脚本时添加 `--check` 只做检查，或添加 `--uninstall` 卸载当前用户的程序与菜单项，保留系统依赖。[安装器模板](packaging/installer.in) · [校验值](dist/SHA256SUMS)
+```kdl
+Mod+Shift+K { spawn "sh" "-c" "exec \"$HOME/.local/bin/qinglan\" --toggle"; }
+```
 
-## Niri 与 X11
+首次启动可传 `--dark`，独立试打窗口使用 `--demo`。旧的 `--desktop` 参数等同于显式显示。
 
-- **Niri** 使用 layer-shell 和 virtual-keyboard-v1。键盘在独立图层上，名称为 qinglan，键盘焦点保留在目标应用。直接发送虚拟按键，不使用剪贴板、wtype 或特权输入服务。无需另写窗口规则。
-- **收起与恢复** 在没有待选拼音时，点右上角叉号左侧的键盘图标。Niri 会把空间还给其他窗口，点底部箭头恢复。叉号退出程序。
-- **X11** 使用可拖动的置顶窗口。中文和符号通过 Ctrl+V 提交，会覆盖剪贴板，终端等特殊应用可能不兼容。
-- 其他 Wayland 桌面必须同时提供上述两个协议。缺少协议时显示错误并退出。请勿使用青岚输入密码或敏感信息。当前为手动打开和收起，不会随输入框自动弹出。
+## 桌面支持与验证范围
 
-![输入中英文后的编辑器和功能键](docs/typing.png)
+- Niri 使用 layer-shell 和 virtual-keyboard-v1，图层命名为 qinglan。悬浮层不占平铺空间，不获取键盘焦点，键盘以外的区域可点击。Wayland 不使用剪贴板。
+- X11 使用置顶窗口和 XTest，按标准美式键盘布局发送 ASCII，中文和其他非 ASCII 字符通过 Ctrl+V 提交，会覆盖系统剪贴板。请勿使用青岚输入敏感信息。
+- 在 Debian 13 宿主上使用 Arch 的 Niri 26.04 和 Waybar 0.12 验证了托盘切换、拖动、中文与整串半角符号输入。X11 使用 Xvfb 验证。ARM64 与 ARMv7 二进制通过 QEMU 用户态模拟运行，并在 Niri 中验证中文输入。尚未在实体触摸屏、实体 ARM 板或完整 Arch 系统上验证。
 
-<details>
-<summary>查看收起效果</summary>
+## 源码构建
 
-![键盘收起，点底部箭头恢复](docs/collapsed.png)
-</details>
-
-## 操作
-
-- 点击候选或用空格选择第一项。下箭头展开候选，左右翻页。回车直接提交拼音原文。
-- 顶排字母长按约 440 毫秒输入数字。长按退格连续删除，左右滑动空格移动光标。
-- 中 / EN 切换语言。上箭头切换一次大写。123 和笑脸键打开符号和表情面板。
-- 工具栏提供 Esc、Tab、Del、四个方向键和日夜切换。离线拼音支持全拼和部分简拼，使用静态词频排序。
-
-## 构建与验证
-
-使用 Rust 1.85.1、Cargo、GNU 链接器和 gzip。系统需安装 GTK 3、gtk-layer-shell、Pango、Cairo、librsvg、X11、Xtst、XKB 数据和中文字体。发行版包名见安装器模板。
+使用 Rust 1.85.1、Cargo、GNU 链接器和 gzip，系统库清单见 [安装器模板](packaging/installer.in)。在对应架构的 Linux 主机上执行以下命令。
 
 ```bash
 cargo fetch --locked
-cargo test --offline --locked
-cargo build --release --offline --locked
-./target/release/qinglan
+cargo test --locked --offline
+cargo build --release --locked --offline
+./target/release/qinglan --show
 ```
 
-在 x86_64 Linux 上运行 `bash packaging/build-installers.sh` 生成 dist 文件，再运行 `bash packaging/test-installers.sh` 验证安装与卸载。测试依赖 desktop-file-utils，系统包安装使用模拟命令。
-
-在 Debian 13 宿主内使用 Arch 的 Niri 26.04 软件包启动嵌套会话，用模拟点击验证 Mousepad 保持焦点，中文选词、英文、退格、左移、回车、收起和恢复生效。另用 Xvfb 测试 X11 输入。尚未在完整 Arch 环境或实体触屏上测试。
+重新打包所有架构前，需为 x86_64-unknown-linux-gnu、aarch64-unknown-linux-gnu、armv7-unknown-linux-gnueabihf 配置标准库、链接器和目标系统库。执行 `bash packaging/build-installers.sh` 生成三个压缩包、脚本和校验清单。在 x86_64 上运行 `bash packaging/test-installers.sh` 检查安装与卸载，需 desktop-file-utils，系统包安装使用模拟命令。
 
 词表沿用青岚初版，由 jieba 0.42.1 词频和 pypinyin 0.56.0 读音生成，含手工校正。相关许可见 assets。

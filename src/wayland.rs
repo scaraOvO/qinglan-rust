@@ -24,7 +24,7 @@ extern "C" {
     fn gtk_layer_set_layer(window: Ptr, layer: i32);
     fn gtk_layer_set_anchor(window: Ptr, edge: i32, anchored: i32);
     fn gtk_layer_set_keyboard_mode(window: Ptr, mode: i32);
-    fn gtk_layer_auto_exclusive_zone_enable(window: Ptr);
+    fn gtk_layer_set_exclusive_zone(window: Ptr, zone: i32);
 }
 pub unsafe fn attach(win: Ptr) -> Result<Keyboard, String> {
     if gtk_layer_is_supported() == 0 {
@@ -33,10 +33,12 @@ pub unsafe fn attach(win: Ptr) -> Result<Keyboard, String> {
     let keyboard = Keyboard::connect().map_err(|e| e.to_string())?;
     gtk_layer_init_for_window(win);
     gtk_layer_set_namespace(win, c"qinglan".as_ptr());
-    gtk_layer_set_layer(win, 2); // top
-    gtk_layer_set_anchor(win, 3, 1); // bottom, horizontally centered
+    gtk_layer_set_layer(win, 3); // overlay; keep the panel's reserved space available
+    for edge in 0..4 {
+        gtk_layer_set_anchor(win, edge, 1);
+    }
     gtk_layer_set_keyboard_mode(win, 0); // never take keyboard focus
-    gtk_layer_auto_exclusive_zone_enable(win);
+    gtk_layer_set_exclusive_zone(win, 0);
     Ok(keyboard)
 }
 

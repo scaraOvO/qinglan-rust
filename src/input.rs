@@ -59,6 +59,7 @@ pub enum Layout {
     Abc,
     Num,
     Extra,
+    Other,
     Faces,
 }
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -211,7 +212,7 @@ impl Input {
             Comma | Period => {
                 self.commit();
                 self.emit(Output::Text(
-                    match (key, self.zh) {
+                    match (key, self.zh && self.layout == Layout::Abc) {
                         (Comma, true) => "，",
                         (Comma, false) => ",",
                         (_, true) => "。",
@@ -285,6 +286,7 @@ impl Input {
                 self.layout = match (key, self.layout) {
                     (Num, Layout::Abc) => Layout::Num,
                     (Alt, Layout::Num) => Layout::Extra,
+                    (Alt, Layout::Extra) => Layout::Other,
                     (Alt, _) => Layout::Num,
                     (Faces, l) if l != Layout::Faces => Layout::Faces,
                     _ => Layout::Abc,
