@@ -3,6 +3,7 @@ mod input;
 mod paint;
 mod sys;
 mod ui;
+mod wayland;
 use crate::{
     desktop::Desktop,
     input::{Input, Key},
@@ -31,10 +32,14 @@ struct App {
     buttons: Vec<(Rect, Key)>,
     press: Option<Press>,
     desktop: Option<Desktop>,
+    virtual_keys: Option<wayland::Keyboard>,
     next_output: Instant,
 }
 impl App {
     fn scale(&self) -> (f64, f64) {
+        if self.model.hidden && self.model.desktop {
+            return (1., 1.);
+        }
         unsafe {
             (
                 gtk_widget_get_allocated_width(self.win) as f64 / 1200.,
@@ -48,7 +53,18 @@ impl App {
     }
     fn run(&mut self, k: Key) {
         self.model.run(k);
-        if self.model.hidden && self.model.desktop {
+        if k == Key::Hide && self.model.layer {
+            unsafe {
+                let (w, h) = if self.model.hidden {
+                    (104, 52)
+                } else {
+                    panel_size(gdk_screen_get_default())
+                };
+                gtk_widget_set_size_request(self.win, w, h);
+                gtk_window_resize(self.win, w, h);
+            }
+        }
+        if k == Key::Close {
             unsafe { gtk_main_quit() }
         }
         self.refresh()
@@ -135,6 +151,14 @@ impl App {
                 }
             }
         }
+        if let Some(vk) = &mut self.virtual_keys {
+            while let Some(out) = self.model.queue.pop_front() {
+                if let Err(e) = vk.send(out) {
+                    eprintln!("Wayland 输入失败：{e}");
+                    break;
+                }
+            }
+        }
         if let Some(d) = &self.desktop {
             if now >= self.next_output {
                 if let Some(out) = self.model.queue.pop_front() {
@@ -212,41 +236,56 @@ extern "C" fn tick(_: Ptr) -> i32 {
     with_app(App::tick);
     1
 }
+unsafe fn panel_size(screen: Ptr) -> (i32, i32) {
+    let (sw, sh) = (gdk_screen_get_width(screen), gdk_screen_get_height(screen));
+    let w = 1200.min(sw).min(sh * 3 / 2);
+    (w, (w * 2 / 5).min(sh * 42 / 100))
+}
 fn main() {
     let args: Vec<_> = std::env::args().skip(1).collect();
     if args
         .iter()
-        .any(|a| !matches!(a.as_str(), "--desktop" | "--dark"))
+        .any(|a| !matches!(a.as_str(), "--desktop" | "--demo" | "--dark"))
     {
-        println!("qinglan [--desktop] [--dark]\n默认打开试打窗口。--desktop 启动 X11 悬浮键盘，中文输入将覆盖剪贴板。");
+        println!("qinglan [--dark] [--demo]\n默认打开屏幕键盘，--demo 仅供试打。");
         return;
     }
-    let dock = args.iter().any(|a| a == "--desktop");
+    let dock = !args.iter().any(|a| a == "--demo");
+    let layer = dock
+        && (std::env::var("XDG_SESSION_TYPE").as_deref() == Ok("wayland")
+            || std::env::var_os("WAYLAND_DISPLAY").is_some_and(|v| !v.is_empty()));
     if dock {
-        if std::env::var("XDG_SESSION_TYPE").as_deref() == Ok("wayland") {
-            eprintln!("悬浮键盘需要 X11 会话，可不加 --desktop 试打。");
-            std::process::exit(1)
-        }
-        std::env::set_var("GDK_BACKEND", "x11");
+        std::env::set_var("GDK_BACKEND", if layer { "wayland" } else { "x11" });
     }
     unsafe {
         if gtk_init_check(nil(), nil()) == 0 {
             eprintln!("无法连接图形桌面");
             std::process::exit(1)
         }
-        let desktop = if dock {
+        let desktop = if dock && !layer {
             Some(Desktop::open().expect("无法连接 X11"))
         } else {
             None
         };
         let mut model = Input::new(dock);
+        model.layer = layer;
         model.night = args.iter().any(|a| a == "--dark");
         let win = gtk_window_new(0);
         let screen = gdk_screen_get_default();
         let (sw, sh) = (gdk_screen_get_width(screen), gdk_screen_get_height(screen));
         gtk_window_set_title(win, c"青岚 · 触屏输入法".as_ptr());
         gtk_widget_set_app_paintable(win, 1);
+        let mut virtual_keys = None;
         if dock {
+            if layer {
+                virtual_keys = Some(wayland::attach(win).unwrap_or_else(|err| {
+                    eprintln!("{err}");
+                    let _ = std::process::Command::new("notify-send")
+                        .args(["青岚屏幕键盘", &err])
+                        .status();
+                    std::process::exit(1);
+                }));
+            }
             let visual = gdk_screen_get_rgba_visual(screen);
             if !visual.is_null() {
                 gtk_widget_set_visual(win, visual)
@@ -256,9 +295,13 @@ fn main() {
             gtk_window_set_keep_above(win, 1);
             gtk_window_set_decorated(win, 0);
             gtk_window_set_skip_taskbar_hint(win, 1);
-            let w = 1200.min(sw).min(sh * 8 / 5);
-            gtk_window_set_default_size(win, w, w * 2 / 5);
-            gtk_window_move(win, (sw - w) / 2, sh - w * 2 / 5)
+            let (w, h) = panel_size(screen);
+            gtk_window_set_default_size(win, w, h);
+            if layer {
+                gtk_widget_set_size_request(win, w, h)
+            } else {
+                gtk_window_move(win, (sw - w) / 2, sh - h)
+            }
         } else {
             let w = 1200.min(sw).min((sh - 50) * 30 / 19);
             gtk_window_set_default_size(win, w, w * 19 / 30);
@@ -280,6 +323,7 @@ fn main() {
                 win,
                 model,
                 desktop,
+                virtual_keys,
                 art: Art::new(),
                 buttons: vec![],
                 press: None,

@@ -77,12 +77,18 @@ pub enum Key {
     Period,
     Left,
     Right,
+    Esc,
+    Tab,
+    Delete,
+    Up,
+    Down,
     More,
     Next,
     Prev,
     Theme,
     Clear,
     Hide,
+    Close,
     Drag,
     Cancel,
 }
@@ -91,12 +97,18 @@ pub enum Output {
     Text(String),
     Left,
     Right,
+    Esc,
+    Tab,
+    Delete,
+    Up,
+    Down,
     Back,
     Enter,
 }
 pub struct Input {
     dict: Dict,
     pub desktop: bool,
+    pub layer: bool,
     pub night: bool,
     pub hidden: bool,
     pub zh: bool,
@@ -116,6 +128,7 @@ impl Input {
         Self {
             dict: Dict::new(),
             desktop,
+            layer: false,
             zh: true,
             night: false,
             hidden: false,
@@ -137,6 +150,7 @@ impl Input {
             return;
         }
         match out {
+            Output::Esc | Output::Tab | Output::Delete | Output::Up | Output::Down => {}
             Output::Text(s) => self.before.push_str(&s),
             Output::Back => {
                 self.before.pop();
@@ -230,6 +244,16 @@ impl Input {
                     self.refresh()
                 }
             }
+            Esc | Tab | Delete | Up | Down => {
+                self.commit();
+                self.emit(match key {
+                    Esc => Output::Esc,
+                    Tab => Output::Tab,
+                    Delete => Output::Delete,
+                    Up => Output::Up,
+                    _ => Output::Down,
+                });
+            }
             Left | Right => {
                 self.commit();
                 self.emit(if key == Left {
@@ -277,6 +301,7 @@ impl Input {
             }
             Prev => self.page = self.page.saturating_sub(1),
             Theme => self.night = !self.night,
+            Close => {}
             Hide => self.hidden = !self.hidden,
             Drag => {}
         }

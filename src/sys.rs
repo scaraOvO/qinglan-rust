@@ -14,6 +14,7 @@ extern "C" {
     pub fn gtk_window_set_keep_above(w: Ptr, b: i32);
     pub fn gtk_window_set_skip_taskbar_hint(w: Ptr, b: i32);
     pub fn gtk_window_set_decorated(w: Ptr, b: i32);
+    pub fn gtk_window_resize(w: Ptr, x: i32, y: i32);
     pub fn gtk_window_move(w: Ptr, x: i32, y: i32);
     pub fn gtk_window_get_position(w: Ptr, x: *mut i32, y: *mut i32);
     pub fn gtk_widget_set_visual(w: Ptr, v: Ptr);

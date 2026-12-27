@@ -18,6 +18,11 @@ impl Desktop {
     pub fn send(&self, out: Output) -> u64 {
         let mut delay = 5;
         let (modifier, key) = match out {
+            Output::Tab => (0, 0xff09),
+            Output::Esc => (0, 0xff1b),
+            Output::Delete => (0, 0xffff),
+            Output::Up => (0, 0xff52),
+            Output::Down => (0, 0xff54),
             Output::Back => (0, 0xff08),
             Output::Left => (0, 0xff51),
             Output::Right => (0, 0xff53),

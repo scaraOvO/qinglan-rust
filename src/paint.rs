@@ -56,6 +56,7 @@ impl Drop for Art {
 pub struct Canvas<'a> {
     c: Ptr,
     l: Ptr,
+    aspect: f64,
     art: &'a mut Art,
 }
 impl Drop for Canvas<'_> {
@@ -69,6 +70,7 @@ impl Drop for Canvas<'_> {
 impl<'a> Canvas<'a> {
     pub unsafe fn new(c: Ptr, art: &'a mut Art, scale: (f64, f64), dock: bool, dark: bool) -> Self {
         cairo_save(c);
+        let l = pango_cairo_create_layout(c);
         cairo_scale(c, scale.0, scale.1);
         if dock {
             cairo_translate(c, 0., -280.);
@@ -84,7 +86,8 @@ impl<'a> Canvas<'a> {
         }
         Self {
             c,
-            l: pango_cairo_create_layout(c),
+            l,
+            aspect: scale.1 / scale.0,
             art,
         }
     }
@@ -135,8 +138,12 @@ impl<'a> Canvas<'a> {
     });
         unsafe {
             cairo_save(self.c);
-            cairo_translate(self.c, x + (w - size) / 2., y + (h - size) / 2.);
-            cairo_scale(self.c, size / 24., size / 24.);
+            cairo_translate(
+                self.c,
+                x + (w - size * self.aspect) / 2.,
+                y + (h - size) / 2.,
+            );
+            cairo_scale(self.c, size * self.aspect / 24., size / 24.);
             rsvg_handle_render_cairo(handle, self.c);
             cairo_restore(self.c)
         }
@@ -159,20 +166,24 @@ impl<'a> Canvas<'a> {
         }
     }
     pub fn width(&self, s: &str, size: f64, bold: bool) -> f64 {
-        self.layout(s, size, bold).0
+        self.layout(s, size, bold).0 * self.aspect
     }
     pub fn text(&self, Rect(x, y, w, h): Rect, s: &str, size: f64, color: u32, bold: bool) {
         if s.is_empty() {
             return;
         }
         let (mut a, mut b) = self.layout(s, size, bold);
+        let w = w / self.aspect;
         if a > w {
             (a, b) = self.layout(s, (size * w / a).max(13.), bold)
         }
         self.color(color, 1.);
         unsafe {
-            cairo_move_to(self.c, x + (w - a) / 2., y + (h - b) / 2.);
-            pango_cairo_show_layout(self.c, self.l)
+            cairo_save(self.c);
+            cairo_scale(self.c, self.aspect, 1.);
+            cairo_move_to(self.c, x / self.aspect + (w - a) / 2., y + (h - b) / 2.);
+            pango_cairo_show_layout(self.c, self.l);
+            cairo_restore(self.c)
         }
     }
 }

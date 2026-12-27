@@ -115,7 +115,7 @@ impl Ui<'_, '_> {
     }
     fn bar(&mut self) {
         let s = self.state;
-        if s.desktop {
+        if s.desktop && !s.layer {
             self.buttons.push((R(260., 282., 680., 26.), Drag))
         }
         if s.form.is_empty() {
@@ -133,9 +133,45 @@ impl Ui<'_, '_> {
                 self.muted(),
                 false,
             );
-            self.action(R(884., 310., 60., 56.), Left, "left", 26., false);
-            self.action(R(950., 310., 60., 56.), Right, "right", 26., false);
             if s.desktop {
+                for (i, (key, name)) in [(Esc, "Esc"), (Tab, "Tab"), (Delete, "Del")]
+                    .into_iter()
+                    .enumerate()
+                {
+                    let r = R(265. + 94. * i as f64, 315., 80., 46.);
+                    self.buttons.push((r, key));
+                    self.c.fill(
+                        r,
+                        12.,
+                        if self.pressed == Some(key) {
+                            self.press()
+                        } else {
+                            self.col(0xd6e8ec, 0x324957)
+                        },
+                        1.,
+                    );
+                    self.c.text(r, name, 21., self.ink(), true);
+                }
+            }
+            for (i, (key, glyph)) in [(Left, "left"), (Up, "up"), (Down, "down"), (Right, "right")]
+                .into_iter()
+                .enumerate()
+            {
+                if !s.desktop && matches!(key, Up | Down) {
+                    continue;
+                }
+                self.action(
+                    R(723. + 72. * i as f64, 310., 64., 56.),
+                    key,
+                    glyph,
+                    26.,
+                    false,
+                );
+            }
+            if s.layer {
+                self.action(R(1010., 310., 60., 56.), Hide, "hide", 30., false)
+            }
+            if s.desktop && !s.layer {
                 self.action(R(1010., 310., 60., 56.), Drag, "drag", 26., false)
             }
         } else {
@@ -194,7 +230,7 @@ impl Ui<'_, '_> {
         );
         self.action(
             R(1094., 307., 63., 62.),
-            Hide,
+            if s.desktop { Close } else { Hide },
             if s.desktop { "close" } else { "hide" },
             29.,
             false,
@@ -266,7 +302,23 @@ impl Ui<'_, '_> {
             self.header()
         }
         if s.hidden {
-            self.action(R(548., 626., 104., 78.), Hide, "hide", 40., true);
+            if s.desktop {
+                let r = R(4., 284., 96., 44.);
+                self.c.fill(
+                    r,
+                    21.,
+                    if self.pressed == Some(Hide) {
+                        self.press()
+                    } else {
+                        0x008e84
+                    },
+                    1.,
+                );
+                self.buttons.push((r, Hide));
+                self.c.icon(r, "up", 29., 0xffffff);
+            } else {
+                self.action(R(548., 626., 104., 78.), Hide, "hide", 40., true);
+            }
             return;
         }
         for i in 1..=14 {
@@ -284,12 +336,14 @@ impl Ui<'_, '_> {
             self.col(0xe8f3f5, 0x1c303e),
             1.,
         );
-        self.c.fill(
-            R(571., 296., 58., 5.),
-            2.5,
-            self.col(0xc2d7d9, 0x506774),
-            1.,
-        );
+        if s.desktop && !s.layer {
+            self.c.fill(
+                R(571., 296., 58., 5.),
+                2.5,
+                self.col(0xc2d7d9, 0x506774),
+                1.,
+            );
+        }
         self.bar();
         if s.more {
             for (j, &(word, _)) in s.choices.iter().skip(s.page * 20).take(20).enumerate() {

@@ -24,7 +24,7 @@ for system in debian arch; do
     case "$system/$ver" in
       debian/12) grep -F 'libgtk-3-0 ' "$HOME/commands" ;;
       debian/13) grep -F 'libgtk-3-0t64 ' "$HOME/commands" ;;
-      arch/*) grep -F 'pacman -S --needed --noconfirm gtk3 librsvg libxtst noto-fonts-cjk ttf-opensans' "$HOME/commands" ;;
+      arch/*) grep -F 'pacman -S --needed --noconfirm gtk3 librsvg libxtst gtk-layer-shell xkeyboard-config noto-fonts-cjk ttf-opensans' "$HOME/commands" ;;
     esac
     cmp "$HOME/.local/bin/qinglan" target/x86_64-unknown-linux-gnu/release/qinglan
     desktop-file-validate "$XDG_DATA_HOME/applications/qinglan-rust.desktop"

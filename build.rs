@@ -9,6 +9,7 @@ fn main() {
         .expect("需要 gzip");
     assert!(status.success(), "词典解压失败");
     for lib in [
+        "gtk-layer-shell.so.0",
         "gtk-3.so.0",
         "gdk-3.so.0",
         "glib-2.0.so.0",
