@@ -1,0 +1,93 @@
+#!/usr/bin/env bash
+# Qinglan 0.2.0 • standalone installer for @OS@ x86_64
+set -euo pipefail
+fail() { echo "青岚：$*" >&2; exit 1; }
+target=@OS@
+mode=${1:-install}
+case "$mode" in
+  install|--check|--uninstall) ;;
+  *) fail "用法：bash $0 [--check | --uninstall]" ;;
+esac
+((EUID != 0)) || fail "请使用桌面用户运行，勿在整个脚本前加 sudo。"
+[[ $HOME = /* && $HOME != / ]] || fail "HOME 无效。"
+bin="$HOME/.local/bin/qinglan"
+app="$HOME/.local/share/qinglan-rust"
+menu="${XDG_DATA_HOME:-$HOME/.local/share}/applications/qinglan-rust.desktop"
+marker="$app/installed.sha256"
+if [[ -e $bin || -L $bin ]]; then
+  [[ -f $marker && ! -L $bin && -f $bin ]] || fail "发现非本安装器管理的 $bin，已停止。"
+  [[ $(sha256sum < "$bin" | cut -d' ' -f1) == "$(cat "$marker")" ]] || fail "已安装的文件被修改，请先备份。"
+fi
+if [[ -e $menu || -L $menu ]]; then
+  [[ ! -L $menu ]] && grep -qx 'X-Qinglan-Managed=true' "$menu" || fail "已有其他同名菜单项。"
+fi
+if [[ $mode == --uninstall ]]; then
+  [[ -f $marker ]] || fail "找不到安装记录。"
+  rm -f -- "$bin" "$menu" "$marker" "$app/jieba-LICENSE.txt" "$app/pypinyin-LICENSE.txt"
+  rmdir -- "$app" 2>/dev/null || true
+  echo "已卸载青岚，保留系统依赖。"
+  exit 0
+fi
+[[ $(uname -m) == x86_64 ]] || fail "此预编译包仅适用于 x86_64。"
+source /etc/os-release
+[[ $ID == "$target" ]] || fail "此脚本适用于 $target，当前系统是 $ID。"
+missing=()
+case "$target" in
+  debian)
+    ver=${VERSION_ID%%.*}
+    [[ $ver =~ ^[0-9]+$ && $ver -ge 12 ]] || fail "需要 Debian 12 或更高版本。"
+    gtk=libgtk-3-0
+    if ((ver >= 13)); then gtk=libgtk-3-0t64; fi
+    for pkg in "$gtk" librsvg2-2 libxtst6 fonts-noto-cjk fonts-open-sans; do
+      [[ $(dpkg-query -W -f='${Status}' "$pkg" 2>/dev/null || true) == 'install ok installed' ]] || missing+=("$pkg")
+    done ;;
+  arch)
+    for pkg in gtk3 librsvg libxtst noto-fonts-cjk ttf-opensans; do
+      pacman -Q "$pkg" >/dev/null 2>&1 || missing+=("$pkg")
+    done ;;
+esac
+tmp=$(mktemp -d)
+trap 'rm -rf -- "$tmp"' EXIT
+base64 -d > "$tmp/payload.tar.gz" <<'QINGLAN_PAYLOAD'
+@PAYLOAD@
+QINGLAN_PAYLOAD
+echo "@HASH@  $tmp/payload.tar.gz" | sha256sum -c -
+tar -xzf "$tmp/payload.tar.gz" -C "$tmp" --no-same-owner qinglan jieba-LICENSE.txt pypinyin-LICENSE.txt
+if ((${#missing[@]})); then echo "缺少依赖：${missing[*]}"; fi
+if [[ $mode == --check ]]; then echo '系统和内置包校验完成，未安装。'; exit 0; fi
+if ((${#missing[@]})); then
+  command -v sudo >/dev/null || fail "请让管理员安装上述依赖后重新运行。"
+  if [[ $target == debian ]]; then
+    sudo apt-get update
+    sudo apt-get install -y --no-remove "${missing[@]}"
+  else
+    sudo pacman -S --needed --noconfirm "${missing[@]}"
+  fi
+fi
+mkdir -p -- "$(dirname "$bin")" "$app" "$(dirname "$menu")"
+stage=$(mktemp -d "$(dirname "$bin")/.qinglan.XXXXXXXX")
+trap 'rm -rf -- "$tmp" "$stage"' EXIT
+install -m755 "$tmp/qinglan" "$stage/qinglan"
+"$stage/qinglan" --help >/dev/null
+install -m644 "$tmp/"*-LICENSE.txt "$app/"
+cat > "$tmp/menu" <<'DESKTOP'
+[Desktop Entry]
+Type=Application
+Name=青岚输入法
+Comment=离线拼音键盘，X11 悬浮模式会覆盖剪贴板
+Exec=sh -c "if [ \\$XDG_SESSION_TYPE = x11 ] || [ -z \\$XDG_SESSION_TYPE -a -n \\$DISPLAY ]; then exec \\"\\$HOME/.local/bin/qinglan\\" --desktop; else exec \\"\\$HOME/.local/bin/qinglan\\"; fi"
+Icon=input-keyboard
+Categories=Utility;Accessibility;
+Terminal=false
+X-Qinglan-Managed=true
+Actions=Demo;
+
+[Desktop Action Demo]
+Name=打开试打窗口
+Exec=sh -c "exec \\"\\$HOME/.local/bin/qinglan\\""
+DESKTOP
+mv -fT -- "$stage/qinglan" "$bin"
+sha256sum < "$bin" | cut -d' ' -f1 > "$marker"
+install -m644 "$tmp/menu" "$menu"
+echo "安装完成。请在应用菜单搜索“青岚输入法”，或运行 $bin 试打。"
+echo "X11 悬浮键盘：$bin --desktop（中文和符号输入会覆盖剪贴板）"

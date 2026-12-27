@@ -1,0 +1,2 @@
+dist/install-*.sh -text -diff linguist-generated=true
+assets/words.gz binary
