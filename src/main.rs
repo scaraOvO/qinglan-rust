@@ -1,6 +1,7 @@
 mod desktop;
 mod input;
 mod paint;
+mod session;
 mod style;
 mod sys;
 mod tray;
@@ -392,16 +393,32 @@ fn main() {
     if args.iter().any(|a| {
         !matches!(
             a.as_str(),
-            "--desktop" | "--demo" | "--dark" | "--show" | "--toggle" | "--hide" | "--quit"
+            "--diagnose"
+                | "--desktop"
+                | "--demo"
+                | "--dark"
+                | "--show"
+                | "--toggle"
+                | "--hide"
+                | "--quit"
         )
     }) {
-        println!("qinglan 0.6.0 [--show|--toggle|--hide|--quit] [--dark] [--demo]\n默认仅驻留托盘，点击键盘图标显示或隐藏。");
+        println!("qinglan 0.6.1 [--show|--toggle|--hide|--quit] [--dark] [--demo] [--diagnose]\n默认仅驻留托盘，点击键盘图标显示或隐藏。");
         return;
     }
     let dock = !args.iter().any(|a| a == "--demo");
     let flag = |name: &str| args.iter().any(|s| s == name);
     let shown = !dock || flag("--show") || flag("--toggle") || flag("--desktop");
+    let diagnose = flag("--diagnose");
+    if diagnose {
+        eprintln!("启动环境");
+        session::report();
+    }
+    let layer = dock && session::prepare();
     if dock {
+        std::env::set_var("GDK_BACKEND", if layer { "wayland" } else { "x11" });
+    }
+    if dock && !diagnose {
         let command = if flag("--quit") {
             c"Quit"
         } else if flag("--hide") {
@@ -421,16 +438,26 @@ fn main() {
             Ok(true) => {}
         }
     }
-    let layer = dock
-        && (std::env::var("XDG_SESSION_TYPE").as_deref() == Ok("wayland")
-            || std::env::var_os("WAYLAND_DISPLAY").is_some_and(|v| !v.is_empty()));
-    if dock {
-        std::env::set_var("GDK_BACKEND", if layer { "wayland" } else { "x11" });
-    }
     unsafe {
         if gtk_init_check(nil(), nil()) == 0 {
-            eprintln!("无法连接图形桌面");
+            eprintln!("无法连接图形桌面。请在当前图形会话内启动，检查以下环境变量。");
+            session::report();
+            if layer {
+                eprintln!("Niri 用户可尝试 niri msg action spawn -- ~/.local/bin/qinglan --show");
+            }
             std::process::exit(1)
+        }
+        if diagnose {
+            session::report();
+            eprintln!("GTK 图形连接成功");
+            if layer {
+                if let Err(msg) = wayland::attach(gtk_window_new(0)) {
+                    eprintln!("{msg}");
+                    std::process::exit(1)
+                }
+                eprintln!("Wayland 悬浮层和虚拟键盘可用");
+            }
+            return;
         }
         let desktop = if dock && !layer {
             Some(Desktop::open().expect("无法连接 X11"))

@@ -75,7 +75,7 @@ dependencies = [
 
 [[package]]
 name = "qinglan"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "wayland-client",
  "wayland-protocols-misc",

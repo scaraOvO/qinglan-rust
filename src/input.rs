@@ -273,7 +273,10 @@ impl Input {
             layer: false,
             zh: true,
             night: false,
-            style: Default::default(),
+            style: crate::style::Style {
+                wide: desktop,
+                ..Default::default()
+            },
             palette: false,
             hidden: false,
             upper: false,

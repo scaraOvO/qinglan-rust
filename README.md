@@ -1,19 +1,20 @@
 <img src="assets/qinglan.svg" width="88" alt="青岚图标">
 
-# 青岚屏幕键盘 · 0.6.0
+# 青岚屏幕键盘 · 0.6.1
 
 Rust 编写的 Linux 悬浮触屏键盘，支持离线拼音、英文和符号。启动后只显示托盘图标，点击图标切换键盘。键盘浮在应用上方，保留目标应用的输入焦点和窗口大小。
 
-![Niri 屏幕底部铺满模式](docs/filled6.png)
+![Niri 屏幕底部铺满模式](docs/wide7.png)
 
-## 0.6.0 新功能
+## 0.6.1 新功能
 
-- 点击「铺满」贴住屏幕下缘，横向占满当前屏幕。点击「悬浮」恢复可拖动键盘。同一次运行中保留拖动位置。
+- 首次展开默认贴底铺满。收起箭头左边的图标表示切换目标，窗口图标切换到悬浮，横向双箭头切换到铺满。重启后恢复上次模式，升级时保留已保存的选择。同一次运行中保留拖动位置。
+- 在 Niri 下，若终端的 WAYLAND_DISPLAY 缺失或失效，会尝试从 NIRI_SOCKET 或当前用户运行目录内唯一可连接的 Wayland 显示器恢复连接。若仍无法启动，在桌面终端运行 `~/.local/bin/qinglan --diagnose` 检查环境和协议支持。
 - 从「设置」进入「配色与调色板」。可选青岚、海蓝、紫藤、玫瑰、琥珀、松林，也可以拖动红、绿、蓝滑条自定义颜色。点击「完成」回到键盘。
 - 自定义颜色和铺满模式自动保存在 `$XDG_CONFIG_HOME/qinglan/appearance`，默认路径为 `~/.config/qinglan/appearance`。
 - 简化了托盘和应用图标，移除了右上角的退出按钮。向下箭头可收起键盘。
 
-![调色板](docs/color6.png)
+![调色板](docs/color7.png)
 
 ## 拼音和手势
 
@@ -24,7 +25,7 @@ Rust 编写的 Linux 悬浮触屏键盘，支持离线拼音、英文和符号�
 - 选词记忆默认关闭。开启后只在内存里记录手动点选的候选词，每种拼音最多保留最近 5 个。关闭或退出即清空。Linux 键盘无法可靠识别密码框，敏感输入时请关闭记忆。拼音设置只在本次运行期间生效。
 - 上滑或长按字母输入右上角的数字、符号。双击 Shift 锁定大写，再点一次解除。长按方向键、Del 或退格键可连发。
 
-[拼音候选](docs/pinyin6.png) · [悬浮模式](docs/float6.png)
+[拼音候选](docs/pin7.png) · [悬浮模式](docs/floating7.png)
 
 [仅显示托盘](docs/hidden6.png) · [图标 SVG](assets/qinglan.svg)
 
@@ -46,9 +47,9 @@ curl -fL --retry 3 https://raw.githubusercontent.com/scaraOvO/qinglan-rust/main/
 
 | Linux 用户环境 | 下载的预编译包 |
 | --- | --- |
-| AMD64 / x86_64 | [x86_64](dist/0.6.0/qinglan-x86_64.tar.gz) |
-| AArch64 / ARM64 | [ARM64](dist/0.6.0/qinglan-arm64.tar.gz) |
-| ARMv7 / armhf 硬浮点 | [ARMv7](dist/0.6.0/qinglan-armv7.tar.gz) |
+| AMD64 / x86_64 | [x86_64](dist/0.6.1/qinglan-x86_64.tar.gz) |
+| AArch64 / ARM64 | [ARM64](dist/0.6.1/qinglan-arm64.tar.gz) |
+| ARMv7 / armhf 硬浮点 | [ARMv7](dist/0.6.1/qinglan-armv7.tar.gz) |
 
 运行环境需要 glibc 2.34 或更新版本、GTK 3、gtk-layer-shell 和发行版可用的系统依赖。ARMv7 包针对硬浮点 ABI，不能用于 ARMv6 或软浮点系统。Debian 使用 dpkg 判断用户空间架构，Arch 使用内核架构和用户空间位数。
 

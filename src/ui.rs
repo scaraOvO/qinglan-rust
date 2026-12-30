@@ -232,10 +232,6 @@ impl Ui<'_, '_> {
                 false,
             );
             if s.settings {
-                self.mode_button(
-                    R(955., 310., 115., 56.),
-                    if s.style.wide { "悬浮" } else { "铺满" },
-                );
                 self.c.text(
                     R(110., 310., 240., 56.),
                     if s.palette {
@@ -311,9 +307,6 @@ impl Ui<'_, '_> {
                         false,
                     );
                 }
-                if s.desktop && !s.style.wide {
-                    self.mode_button(R(995., 310., 85., 56.), "铺满");
-                }
             }
         } else {
             let mut x = 46.;
@@ -327,8 +320,14 @@ impl Ui<'_, '_> {
             for (n, (word, _)) in s.choices.iter().enumerate() {
                 let w = (44. + self.c.width(word, 30., true))
                     .max(83.)
-                    .min(if n == 0 { 470. } else { 620. });
-                if x + w > if s.more { 803. } else { 925. } {
+                    .min(if n == 0 && s.more {
+                        420.
+                    } else if n == 0 {
+                        470.
+                    } else {
+                        620.
+                    });
+                if x + w > if s.more { 738. } else { 856. } {
                     break;
                 }
                 let r = R(x, 311., w, 55.);
@@ -357,7 +356,7 @@ impl Ui<'_, '_> {
                 )
             } else {
                 self.action(
-                    R(1004., 310., 62., 56.),
+                    R(930., 310., 62., 56.),
                     More,
                     if s.more { "up" } else { "down" },
                     29.,
@@ -365,29 +364,28 @@ impl Ui<'_, '_> {
                 )
             }
         }
-        if s.desktop && !(s.settings && s.style.wide) {
+        if s.desktop && !s.style.wide {
             let r = R(577., 310., 108., 56.);
             let r = if s.form.is_empty() {
                 r
             } else {
-                R(931., 310., 68., 56.)
+                R(858., 310., 68., 56.)
             };
-            if s.style.wide {
-                self.mode_button(r, "悬浮");
-            } else {
-                self.c.fill(
-                    r,
-                    18.,
-                    if self.pressed == Some(Drag) {
-                        self.press()
-                    } else {
-                        self.tint(24)
-                    },
-                    1.,
-                );
-                self.buttons.push((r, Drag));
-                self.c.icon(r, "drag", 31., self.ink());
-            }
+            self.c.fill(
+                r,
+                18.,
+                if self.pressed == Some(Drag) {
+                    self.press()
+                } else {
+                    self.tint(24)
+                },
+                1.,
+            );
+            self.buttons.push((r, Drag));
+            self.c.icon(r, "drag", 31., self.ink());
+        }
+        if s.desktop {
+            self.mode_button(R(996., 310., 76., 56.));
         }
         self.c.fill(
             R(1081., 323., 1.6, 30.),
@@ -397,7 +395,7 @@ impl Ui<'_, '_> {
         );
         self.action(R(1094., 307., 63., 62.), Hide, "hide", 29., false);
     }
-    fn mode_button(&mut self, r: R, label: &str) {
+    fn mode_button(&mut self, r: R) {
         self.buttons.push((r, Width));
         self.c.fill(
             r,
@@ -409,7 +407,16 @@ impl Ui<'_, '_> {
             },
             1.,
         );
-        self.c.text(r, label, 21., self.ink(), true);
+        self.c.icon(
+            r,
+            if self.state.style.wide {
+                "floating"
+            } else {
+                "wide"
+            },
+            31.,
+            self.ink(),
+        );
     }
     fn key(&mut self, mut r: R, k: Key, label: &str) {
         self.buttons.push((r, k));
@@ -590,8 +597,8 @@ impl Ui<'_, '_> {
                     word,
                 )
             }
-            self.action(R(805., 310., 55., 56.), Prev, "left", 24., true);
-            self.action(R(866., 310., 55., 56.), Next, "right", 24., true);
+            self.action(R(740., 310., 55., 56.), Prev, "left", 24., true);
+            self.action(R(799., 310., 55., 56.), Next, "right", 24., true);
             return;
         }
         let rows = match s.layout {

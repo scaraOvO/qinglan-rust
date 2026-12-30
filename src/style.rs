@@ -18,7 +18,7 @@ impl Default for Style {
     fn default() -> Self {
         Self {
             rgb: PRESETS[0].1,
-            wide: false,
+            wide: true,
         }
     }
 }
@@ -85,6 +85,8 @@ mod tests {
     use super::*;
     #[test]
     fn preferences() {
+        assert!(Style::default().wide);
+        assert!(!Style::parse("00877E false").unwrap().wide);
         assert_eq!(
             Style::parse("FFAA00 true\n"),
             Some(Style {
