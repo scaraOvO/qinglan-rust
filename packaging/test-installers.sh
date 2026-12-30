@@ -7,7 +7,7 @@ trap 'rm -rf -- "$testdir"' EXIT
 export HOME="$testdir/test home" XDG_DATA_HOME="$testdir/data"
 export PATH="$testdir/bin:$PATH"
 mkdir -p "$HOME" "$testdir/bin"
-ln -s "$PWD/dist/0.4.0" "$testdir/0.4.0"
+ln -s "$PWD/dist/0.5.0" "$testdir/0.5.0"
 printf '#!/bin/bash\necho "$*" >> "$HOME/commands"\n' > "$testdir/bin/sudo"
 printf '#!/bin/bash\nexit 1\n' > "$testdir/bin/pacman"
 cp "$testdir/bin/pacman" "$testdir/bin/dpkg-query"

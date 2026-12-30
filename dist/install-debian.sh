@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Qinglan 0.4.0 • installer for debian (x86_64, ARM64, ARMv7 hard-float)
+# Qinglan 0.5.0 • installer for debian (x86_64, ARM64, ARMv7 hard-float)
 set -euo pipefail
 fail() { echo "青岚：$*" >&2; exit 1; }
 target=debian
@@ -38,12 +38,12 @@ elif [[ $machine == aarch64 && $(getconf LONG_BIT) == 32 ]]; then
   machine=armv7l
 fi
 case "$machine" in
-  amd64|x86_64) arch=x86_64; hash=b67a8cb19e195b0ec1cf44beebec18726d593cc42df8fcb9c6deb199fe5907ea ;;
-  aarch64|arm64) arch=arm64; hash=2109e8ab21c9cb2a3d185582b11f5013042acd044fd148dacc30b34406635d38 ;;
-  armv7l|armv7h|armv8l|armhf) arch=armv7; hash=7a43727479214a9616c02776c857f7c15f2813d46fc7f7ecfb839f2358c19a1d ;;
+  amd64|x86_64) arch=x86_64; hash=929f7974a0048eae460f7b3391ffbc62f5f48708a8dd189c414bdb436e1bb52d ;;
+  aarch64|arm64) arch=arm64; hash=0c00990ee14de676be7b40cad87e857077585ae665a04459bfff7cb147a99f03 ;;
+  armv7l|armv7h|armv8l|armhf) arch=armv7; hash=0b4ef247671e49d97b768ebcb5a845c248ab283fafcd0efbcd14de27eaeb7f2b ;;
   *) fail "不支持 $machine。需要 x86_64、ARM64 或 ARMv7 硬浮点。" ;;
 esac
-echo "青岚 0.4.0 · $arch"
+echo "青岚 0.5.0 · $arch"
 missing=()
 case "$target" in
   debian)
@@ -61,7 +61,7 @@ case "$target" in
 esac
 tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
-file="0.4.0/qinglan-$arch.tar.gz"
+file="0.5.0/qinglan-$arch.tar.gz"
 local_file="$(dirname "$(realpath "$0")")/$file"
 if [[ -f $local_file ]]; then
   cp -- "$local_file" "$tmp/payload.tar.gz"

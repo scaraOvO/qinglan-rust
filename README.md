@@ -1,10 +1,21 @@
 <img src="assets/qinglan.svg" width="88" alt="青岚图标">
 
-# 青岚屏幕键盘 · 0.4.0
+# 青岚屏幕键盘 · 0.5.0
 
 Rust 编写的 Linux 悬浮触屏键盘，支持离线拼音、英文和符号。启动后只显示托盘图标，点击图标切换键盘。键盘浮在应用上方，保留目标应用的输入焦点和窗口大小。
 
-![Niri 和 Waybar 实测，拖动键盘后向 Mousepad 输入符号](docs/floating.png)
+![在 Niri 下向 Mousepad 输入整句拼音](docs/compose5.png)
+
+## 0.5.0 新功能
+
+参考 [青岚 Android](https://github.com/scaraOvO/qinglan-android) 的拼音引擎与操作方式，在 Linux 版用 Rust 实现。没有待选拼音时，点键盘上方的「设置」即可调整选项。
+
+- 默认开启智能组句、简拼和相邻字母纠错。试试 `woxihuanqinglan` → 我喜欢青岚、`zms` → 怎么说、`nihoa` → 你好。
+- 模糊音可选，支持 z/zh、c/ch、s/sh、n/l、an/ang、en/eng、in/ing。
+- 选词记忆默认关闭。开启后只在内存里记录手动点选的候选词，每种拼音最多保留最近 5 个。关闭或退出即清空。Linux 键盘无法可靠识别密码框，敏感输入时请关闭记忆。所有设置只在本次运行期间生效。
+- 上滑或长按字母输入右上角的数字、符号。双击 Shift 锁定大写，再点一次解除。长按方向键、Del 或退格键可连发。
+
+[设置面板](docs/settings5.png) · [大写锁定与上滑符号实测](docs/caps5.png)
 
 [仅显示托盘](docs/tray.png) · [初次展开](docs/shown.png) · [图标 SVG](assets/qinglan.svg)
 
@@ -26,9 +37,9 @@ curl -fL --retry 3 https://raw.githubusercontent.com/scaraOvO/qinglan-rust/main/
 
 | Linux 用户环境 | 下载的预编译包 |
 | --- | --- |
-| AMD64 / x86_64 | [x86_64](dist/0.4.0/qinglan-x86_64.tar.gz) |
-| AArch64 / ARM64 | [ARM64](dist/0.4.0/qinglan-arm64.tar.gz) |
-| ARMv7 / armhf 硬浮点 | [ARMv7](dist/0.4.0/qinglan-armv7.tar.gz) |
+| AMD64 / x86_64 | [x86_64](dist/0.5.0/qinglan-x86_64.tar.gz) |
+| AArch64 / ARM64 | [ARM64](dist/0.5.0/qinglan-arm64.tar.gz) |
+| ARMv7 / armhf 硬浮点 | [ARMv7](dist/0.5.0/qinglan-armv7.tar.gz) |
 
 运行环境需要 glibc 2.34 或更新版本、GTK 3、gtk-layer-shell 和发行版可用的系统依赖。ARMv7 包针对硬浮点 ABI，不能用于 ARMv6 或软浮点系统。Debian 使用 dpkg 判断用户空间架构，Arch 使用内核架构和用户空间位数。
 
@@ -40,7 +51,7 @@ curl -fL --retry 3 https://raw.githubusercontent.com/scaraOvO/qinglan-rust/main/
 2. 点击目标输入框，点击托盘图标显示键盘。再次点击图标，或点击键盘工具栏上的收起按钮隐藏键盘。右上角 × 退出程序。
 3. 按住青绿色四向箭头拖动。位置限制在当前屏幕的可用区域内，收起再展开保留位置。拼音选词期间，拖动按钮在候选栏右侧。
 4. 按 **123** 输入数字与常用符号，按 **#+=** 输入半角括号、单双引号、反斜杠等，按 **更多** 输入中文标点和数学符号。前两页覆盖全部 32 个可打印 ASCII 标点。按 **ABC** 返回字母。
-5. 点候选词或按空格上屏，回车提交拼音字母。长按顶排字母输入数字，长按退格连续删除，滑动空格移动光标。
+5. 点候选词或按空格上屏，回车提交拼音字母。左右滑动空格移动光标。
 
 ## 状态栏与快捷键
 

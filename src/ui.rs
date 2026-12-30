@@ -8,6 +8,13 @@ use crate::{
 };
 
 pub const LETTERS: [&str; 3] = ["qwertyuiop", "asdfghjkl", "zxcvbnm"];
+const HINTS: [&str; 3] = ["1234567890", "@#$%&-+()", "!?;:/.,"];
+pub fn shortcut(c: char) -> Option<char> {
+    LETTERS.iter().zip(HINTS).find_map(|(row, hints)| {
+        row.find(c.to_ascii_lowercase())
+            .map(|j| hints.as_bytes()[j] as char)
+    })
+}
 const NUMBERS: [&str; 3] = ["1234567890", "!@#$%^&*()", "-_=+\\|/"];
 const ASCII: [&str; 3] = [r#"[]{}<>:;"'"#, r#"/\|?`~.,_-"#, "+=()*&#"];
 const OTHER: [&str; 3] = ["！？，。；：、…—·", "“”‘’《》【】（）", "￥€£×÷±√"];
@@ -137,11 +144,16 @@ impl Ui<'_, '_> {
                 false,
             );
             if s.desktop {
-                for (i, (key, name)) in [(Esc, "Esc"), (Tab, "Tab"), (Delete, "Del")]
-                    .into_iter()
-                    .enumerate()
+                for (i, (key, name)) in [
+                    (Esc, "Esc"),
+                    (Tab, "Tab"),
+                    (Delete, "Del"),
+                    (Settings, if s.settings { "返回" } else { "设置" }),
+                ]
+                .into_iter()
+                .enumerate()
                 {
-                    let r = R(265. + 94. * i as f64, 315., 80., 46.);
+                    let r = R(220. + 85. * i as f64, 315., 76., 46.);
                     self.buttons.push((r, key));
                     self.c.fill(
                         r,
@@ -183,8 +195,10 @@ impl Ui<'_, '_> {
                     .text(R(x, 311., w, 55.), form, 21., self.accent(), false);
                 x += w + 10.;
             }
-            for (n, &(word, _)) in s.choices.iter().enumerate() {
-                let w = (44. + self.c.width(word, 30., true)).max(83.);
+            for (n, (word, _)) in s.choices.iter().enumerate() {
+                let w = (44. + self.c.width(word, 30., true))
+                    .max(83.)
+                    .min(if n == 0 { 470. } else { 620. });
                 if x + w > if s.more { 803. } else { 925. } {
                     break;
                 }
@@ -275,6 +289,10 @@ impl Ui<'_, '_> {
             .fill(r.shift(0., 3.), 15., self.col(0xbacecf, 0x101f2a), 1.);
         self.c.fill(r, 15., color, 1.);
         match k {
+            Shift if self.state.caps => self.c.text(r, "CAPS", 23., ink, true),
+            Word(_) => self
+                .c
+                .text(R(r.0 + 8., r.1, r.2 - 16., r.3), label, 26., ink, true),
             Shift | Back | Enter | Faces => self.c.icon(
                 r,
                 match k {
@@ -356,8 +374,63 @@ impl Ui<'_, '_> {
             );
         }
         self.bar();
+        if s.settings {
+            use crate::input::OptionKey::*;
+            for (i, (opt, title, desc)) in [
+                (Smart, "智能组句", "连续输入多个词的完整拼音"),
+                (Short, "简拼", "输入 wsm 选「为什么」"),
+                (Correct, "拼写纠错", "修正相邻字母顺序错误"),
+                (Fuzzy, "模糊音", "兼容平翘舌、前后鼻音与 n / l"),
+                (Learn, "本次选词记忆", "仅记手动选词，关闭或退出即清空"),
+            ]
+            .into_iter()
+            .enumerate()
+            {
+                let (x, y) = (44. + 562. * (i % 2) as f64, 380. + 113. * (i / 2) as f64);
+                let r = R(x, y, 548., 100.);
+                let on = s.options[opt as usize];
+                self.buttons.push((r, Toggle(opt)));
+                self.c.fill(
+                    r,
+                    18.,
+                    if self.pressed == Some(Toggle(opt)) {
+                        self.press()
+                    } else {
+                        self.col(0xffffff, 0x344958)
+                    },
+                    1.,
+                );
+                self.c
+                    .text(R(x + 12., y + 12., 380., 34.), title, 24., self.ink(), true);
+                self.c.text(
+                    R(x + 12., y + 48., 380., 36.),
+                    desc,
+                    19.,
+                    self.muted(),
+                    false,
+                );
+                self.c.fill(
+                    R(x + 430., y + 30., 76., 40.),
+                    20.,
+                    if on {
+                        self.accent()
+                    } else {
+                        self.col(0xb4c8ce, 0x627986)
+                    },
+                    1.,
+                );
+                self.c.fill(
+                    R(x + if on { 470. } else { 434. }, y + 34., 32., 32.),
+                    16.,
+                    0xffffff,
+                    1.,
+                );
+            }
+            self.key(R(606., 606., 548., 100.), Settings, "返回键盘");
+            return;
+        }
         if s.more {
-            for (j, &(word, _)) in s.choices.iter().skip(s.page * 20).take(20).enumerate() {
+            for (j, (word, _)) in s.choices.iter().skip(s.page * 20).take(20).enumerate() {
                 self.key(
                     R(
                         44. + (j % 5) as f64 * 224.,
@@ -389,10 +462,10 @@ impl Ui<'_, '_> {
                     Char(ch),
                     &ch.to_string(),
                 );
-                if i == 0 && s.layout == Layout::Abc {
+                if s.layout == Layout::Abc {
                     self.c.text(
-                        R(x + 71., 384., 24., 24.),
-                        &((j + 1) % 10).to_string(),
+                        R(x + 71., 384. + 88. * i as f64, 24., 24.),
+                        &shortcut(ch).unwrap().to_string(),
                         16.,
                         self.muted(),
                         false,

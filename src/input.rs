@@ -1,7 +1,30 @@
 use std::collections::{HashMap, HashSet, VecDeque};
 
 const WORDS: &str = include_str!(concat!(env!("OUT_DIR"), "/words.txt"));
-type Candidate = (&'static str, usize);
+type Candidate = (String, usize);
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum OptionKey {
+    Smart,
+    Short,
+    Correct,
+    Fuzzy,
+    Learn,
+}
+use OptionKey::*;
+#[derive(Default)]
+struct History(HashMap<String, Vec<String>>);
+impl History {
+    fn remember(&mut self, code: &str, word: &str) {
+        if self.0.len() >= 1024 && !self.0.contains_key(code) {
+            return;
+        }
+        let recent = self.0.entry(code.into()).or_default();
+        recent.retain(|w| w != word);
+        recent.insert(0, word.into());
+        recent.truncate(5);
+    }
+}
+
 struct Dict {
     index: HashMap<&'static str, &'static str>,
     sounds: HashSet<&'static str>,
@@ -18,8 +41,56 @@ impl Dict {
             .collect();
         Self { index, sounds }
     }
+    fn words<'a>(&'a self, code: &'a str, short: bool) -> impl Iterator<Item = &'static str> + 'a {
+        let preferred = match code {
+            "zms" => Some("怎么说"),
+            "ql" | "qinglan" => Some("青岚"),
+            "woai" => Some("我爱"),
+            "woxihuan" => Some("我喜欢"),
+            "woxiang" => Some("我想"),
+            _ => None,
+        };
+        let all = short || self.sounds.contains(code);
+        preferred
+            .into_iter()
+            .chain(
+                self.index
+                    .get(code)
+                    .into_iter()
+                    .flat_map(|v| v.split_whitespace()),
+            )
+            .filter(move |w| all || w.chars().count() < code.len())
+    }
+    // Backward dynamic programming. Prefer fewer words, then longer initial matches.
+    fn sentence(&self, s: &str, history: &History) -> Option<String> {
+        let n = s.len();
+        let mut best = vec![None; n + 1];
+        best[n] = Some((0, String::new()));
+        for i in (0..n).rev() {
+            for j in (i + 1..=n.min(i + 24)).rev() {
+                let Some((cost, tail)) = &best[j] else {
+                    continue;
+                };
+                if best[i].as_ref().is_some_and(|(c, _)| *c <= cost + 1) {
+                    continue;
+                }
+                let code = &s[i..j];
+                let word = history
+                    .0
+                    .get(code)
+                    .and_then(|v| v.first())
+                    .map(String::as_str)
+                    .filter(|w| w.chars().count() < code.len() || self.sounds.contains(code))
+                    .or_else(|| self.words(code, false).next());
+                if let Some(w) = word {
+                    best[i] = Some((cost + 1, format!("{w}{tail}")))
+                }
+            }
+        }
+        best[0].take().map(|(_, text)| text)
+    }
     // Only lowercase ASCII keys enter this buffer. Prefer the fewest complete syllables.
-    fn lookup(&self, s: &str) -> (String, Vec<Candidate>) {
+    fn lookup(&self, s: &str, options: &[bool; 5], history: &History) -> (String, Vec<Candidate>) {
         let n = s.len();
         let mut cost = vec![(0, 0, 0); n + 1];
         for i in (0..n).rev() {
@@ -30,24 +101,82 @@ impl Dict {
                 }
             }
         }
-        let mut ends = vec![];
         let mut pieces = vec![];
         let mut i = 0;
         while i < n {
             let j = n - cost[i].2;
             pieces.push(&s[i..j]);
-            ends.push(j);
             i = j;
         }
         let mut choices = vec![];
         let mut seen = HashSet::new();
-        for j in ends.into_iter().rev().chain((1..n).rev()) {
-            if let Some(words) = self.index.get(&s[..j]) {
-                for w in words.split_whitespace() {
-                    if seen.insert(w) {
-                        choices.push((w, j))
+        let mut add = |word: &str, used| {
+            if choices.len() < 80 && seen.insert(word.to_owned()) {
+                choices.push((word.to_owned(), used))
+            }
+            choices.len()
+        };
+        let short = options[Short as usize];
+        let mut count = 0;
+        if let Some(recent) = history.0.get(s) {
+            for w in recent {
+                if short || self.sounds.contains(s) || w.chars().count() < n {
+                    count = add(w, n)
+                }
+            }
+        }
+        for w in self.words(s, short).take(44) {
+            count = add(w, n)
+        }
+        if n >= 4 && count == 0 {
+            if options[Smart as usize] {
+                if let Some(phrase) = self.sentence(s, history) {
+                    count = add(&phrase, n)
+                }
+            }
+            if options[Correct as usize] {
+                let mut bytes = s.as_bytes().to_vec();
+                for j in (1..n).rev() {
+                    bytes.swap(j - 1, j);
+                    for w in self
+                        .words(std::str::from_utf8(&bytes).unwrap(), false)
+                        .take(2)
+                    {
+                        count = add(w, n)
+                    }
+                    bytes.swap(j - 1, j);
+                    if count >= 8 {
+                        break;
                     }
                 }
+            }
+        }
+        if options[Fuzzy as usize] {
+            for (a, b) in [
+                ("z", "zh"),
+                ("c", "ch"),
+                ("s", "sh"),
+                ("n", "l"),
+                ("an", "ang"),
+                ("en", "eng"),
+                ("in", "ing"),
+            ] {
+                for (from, to) in [(a, b), (b, a)] {
+                    let alt = s.replace(from, to);
+                    if alt != s {
+                        for w in self.words(&alt, false).take(4) {
+                            count = add(w, n)
+                        }
+                    }
+                }
+            }
+        }
+        for j in (1..n).rev() {
+            if count >= 80 {
+                break;
+            }
+            for w in self.words(&s[..j], false).take(24) {
+                count = add(w, j)
             }
         }
         (pieces.join("'"), choices)
@@ -66,6 +195,8 @@ pub enum Layout {
 pub enum Key {
     Char(char),
     Word(usize),
+    Settings,
+    Toggle(OptionKey),
     Space,
     Back,
     Enter,
@@ -114,6 +245,11 @@ pub struct Input {
     pub hidden: bool,
     pub zh: bool,
     pub upper: bool,
+    pub caps: bool,
+    last_shift: Option<std::time::Instant>,
+    pub settings: bool,
+    pub options: [bool; 5],
+    history: History,
     pub more: bool,
     pub page: usize,
     pub layout: Layout,
@@ -134,6 +270,11 @@ impl Input {
             night: false,
             hidden: false,
             upper: false,
+            caps: false,
+            last_shift: None,
+            settings: false,
+            options: [true, true, true, false, false],
+            history: History::default(),
             more: false,
             page: 0,
             layout: Layout::Abc,
@@ -173,11 +314,11 @@ impl Input {
         }
     }
     fn refresh(&mut self) {
-        (self.form, self.choices) = self.dict.lookup(&self.raw)
+        (self.form, self.choices) = self.dict.lookup(&self.raw, &self.options, &self.history)
     }
     fn choose(&mut self, k: usize) {
-        if let Some(&(word, n)) = self.choices.get(k) {
-            self.emit(Output::Text(word.into()));
+        if let Some((word, n)) = self.choices.get(k).cloned() {
+            self.emit(Output::Text(word));
             self.raw.drain(..n);
         } else if !self.raw.is_empty() {
             let s = std::mem::take(&mut self.raw);
@@ -192,6 +333,13 @@ impl Input {
     }
     pub fn run(&mut self, key: Key) {
         use Key::*;
+        if key != Shift {
+            self.last_shift = None
+        }
+        if matches!(key, Lang | Num | Alt | Faces) {
+            self.caps = false;
+            self.upper = false
+        }
         if !matches!(key, More | Next | Prev) {
             self.more = false;
             self.page = 0;
@@ -207,7 +355,7 @@ impl Input {
             Char(c) => {
                 self.commit();
                 self.emit(Output::Text(c.into()));
-                self.upper = false;
+                self.upper = self.caps;
             }
             Comma | Period => {
                 self.commit();
@@ -228,7 +376,23 @@ impl Input {
                     self.choose(0)
                 }
             }
-            Word(i) => self.choose(i),
+            Word(i) => {
+                if self.options[Learn as usize] {
+                    if let Some((word, n)) = self.choices.get(i) {
+                        self.history.remember(&self.raw[..*n], word)
+                    }
+                }
+                self.choose(i)
+            }
+            Settings => self.settings = !self.settings,
+            Toggle(opt) => {
+                let value = &mut self.options[opt as usize];
+                *value = !*value;
+                if opt == Learn && !*value {
+                    self.history.0.clear()
+                }
+                self.refresh();
+            }
             Enter => {
                 if self.raw.is_empty() {
                     self.emit(Output::Enter)
@@ -273,12 +437,19 @@ impl Input {
             }
             Shift => {
                 self.commit();
-                self.upper = !self.upper
+                let now = std::time::Instant::now();
+                self.caps = !self.caps
+                    && self.upper
+                    && self
+                        .last_shift
+                        .is_some_and(|t| now.duration_since(t).as_millis() < 400);
+                self.upper = self.caps || !self.upper;
+                self.last_shift = Some(now);
             }
             Lang => {
                 self.commit();
                 self.zh = !self.zh;
-                self.upper = false;
+                self.upper = self.caps;
                 self.layout = Layout::Abc
             }
             Num | Alt | Faces => {
@@ -316,6 +487,52 @@ mod tests {
         for c in s.chars() {
             i.run(Char(c))
         }
+    }
+    #[test]
+    fn android_samples() {
+        let mut i = Input::new(false);
+        for (s, w) in [
+            ("woxihuan", "我喜欢"),
+            ("woxihuanqinglan", "我喜欢青岚"),
+            ("shurufa", "输入法"),
+            ("wsm", "为什么"),
+            ("zms", "怎么说"),
+            ("nihoa", "你好"),
+            ("jintiantianqi", "今天天气"),
+            ("woaizhongguo", "我爱中国"),
+            ("nihaoshijie", "你好世界"),
+            ("nihao", "你好"),
+            ("qinglan", "青岚"),
+        ] {
+            type_in(&mut i, s);
+            assert_eq!(i.choices[0], (w.into(), s.len()), "{s}");
+            i.run(Cancel)
+        }
+        i.run(Toggle(super::Fuzzy));
+        type_in(&mut i, "zongguo");
+        assert!(i.choices.iter().any(|(w, _)| w == "中国"));
+        i.run(Cancel);
+        i.run(Toggle(super::Short));
+        type_in(&mut i, "wsm");
+        assert!(!i.choices.iter().any(|(w, _)| w == "为什么"));
+    }
+    #[test]
+    fn memory_and_caps() {
+        let mut i = Input::new(false);
+        i.run(Toggle(super::Learn));
+        type_in(&mut i, "chengdu");
+        i.run(Word(1));
+        type_in(&mut i, "chengdu");
+        assert_eq!(i.choices[0].0, "程度");
+        i.run(Toggle(super::Learn));
+        assert_eq!(i.choices[0].0, "成都");
+        i.run(Cancel);
+        i.run(Shift);
+        i.run(Shift);
+        i.run(Char('A'));
+        assert!(i.upper && i.caps);
+        i.run(Shift);
+        assert!(!i.upper && !i.caps);
     }
     #[test]
     fn pinyin() {

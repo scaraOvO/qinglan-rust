@@ -185,6 +185,15 @@ impl App {
                             p.consumed = true;
                             self.run(k)
                         }
+                        Key::Char(c)
+                            if !p.consumed
+                                && p.y - y > 30.
+                                && (x - p.x).abs() < 42.
+                                && ui::shortcut(c).is_some() =>
+                        {
+                            p.consumed = true;
+                            self.run(Key::Char(ui::shortcut(c).unwrap()))
+                        }
                         _ if (x - p.x).abs() + (y - p.y).abs() > 65. => {
                             self.press = None;
                             self.refresh()
@@ -210,15 +219,16 @@ impl App {
         if let Some(p) = &mut self.press {
             if now >= p.repeat {
                 match p.key {
-                    Key::Back => {
+                    k
+                    @ (Key::Back | Key::Left | Key::Right | Key::Up | Key::Down | Key::Delete) => {
                         p.repeat = now + Duration::from_millis(69);
                         p.consumed = true;
-                        self.run(Key::Back)
+                        self.run(k)
                     }
                     Key::Char(c) if !p.consumed => {
-                        if let Some(j) = ui::LETTERS[0].find(c.to_ascii_lowercase()) {
+                        if let Some(symbol) = ui::shortcut(c) {
                             p.consumed = true;
-                            self.run(Key::Char(b"1234567890"[j] as char))
+                            self.run(Key::Char(symbol))
                         }
                     }
                     _ => {}
@@ -347,7 +357,7 @@ fn main() {
             "--desktop" | "--demo" | "--dark" | "--show" | "--toggle" | "--hide" | "--quit"
         )
     }) {
-        println!("qinglan 0.4.0 [--show|--toggle|--hide|--quit] [--dark] [--demo]\n默认仅驻留托盘，点击键盘图标显示或隐藏。");
+        println!("qinglan 0.5.0 [--show|--toggle|--hide|--quit] [--dark] [--demo]\n默认仅驻留托盘，点击键盘图标显示或隐藏。");
         return;
     }
     let dock = !args.iter().any(|a| a == "--demo");
