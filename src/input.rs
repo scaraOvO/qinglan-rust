@@ -220,7 +220,10 @@ pub enum Key {
     Theme,
     Clear,
     Hide,
-    Close,
+    Width,
+    Palette,
+    Color(u32),
+    Channel(u32),
     Drag,
     Cancel,
 }
@@ -242,6 +245,8 @@ pub struct Input {
     pub desktop: bool,
     pub layer: bool,
     pub night: bool,
+    pub style: crate::style::Style,
+    pub palette: bool,
     pub hidden: bool,
     pub zh: bool,
     pub upper: bool,
@@ -268,6 +273,8 @@ impl Input {
             layer: false,
             zh: true,
             night: false,
+            style: Default::default(),
+            palette: false,
             hidden: false,
             upper: false,
             caps: false,
@@ -384,7 +391,10 @@ impl Input {
                 }
                 self.choose(i)
             }
-            Settings => self.settings = !self.settings,
+            Settings => {
+                self.settings = !self.settings;
+                self.palette = false
+            }
             Toggle(opt) => {
                 let value = &mut self.options[opt as usize];
                 *value = !*value;
@@ -474,7 +484,10 @@ impl Input {
             }
             Prev => self.page = self.page.saturating_sub(1),
             Theme => self.night = !self.night,
-            Close => {}
+            Width => self.style.wide = !self.style.wide,
+            Palette => self.palette = !self.palette,
+            Color(rgb) => self.style.rgb = rgb,
+            Channel(_) => {}
             Hide => self.hidden = !self.hidden,
             Drag => {}
         }

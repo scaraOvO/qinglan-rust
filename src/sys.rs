@@ -19,6 +19,7 @@ extern "C" {
     pub fn cairo_region_create_rectangle(rect: *const [i32; 4]) -> Ptr;
     pub fn cairo_region_destroy(region: Ptr);
     pub fn gtk_widget_queue_draw_area(w: Ptr, x: i32, y: i32, width: i32, height: i32);
+    pub fn gtk_window_resize(w: Ptr, width: i32, height: i32);
     pub fn gtk_window_move(w: Ptr, x: i32, y: i32);
     pub fn gtk_window_get_position(w: Ptr, x: *mut i32, y: *mut i32);
     pub fn gtk_widget_set_visual(w: Ptr, v: Ptr);

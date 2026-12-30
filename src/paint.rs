@@ -112,6 +112,19 @@ impl<'a> Canvas<'a> {
     pub fn restore(&self) {
         unsafe { cairo_restore(self.c) }
     }
+    // Keep swatches and slider thumbs circular when the keyboard spans a wide display.
+    pub fn dot(&self, x: f64, y: f64, r: f64, color: u32) {
+        self.color(color, 1.);
+        unsafe {
+            cairo_save(self.c);
+            cairo_translate(self.c, x, y);
+            cairo_scale(self.c, self.aspect, 1.);
+            cairo_new_path(self.c);
+            cairo_arc(self.c, 0., 0., r, 0., 4. * Q);
+            cairo_fill(self.c);
+            cairo_restore(self.c);
+        }
+    }
     pub fn fill(&self, Rect(x, y, w, h): Rect, r: f64, color: u32, alpha: f64) {
         self.color(color, alpha);
         unsafe {

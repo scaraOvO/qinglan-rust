@@ -1,3 +1,4 @@
+use crate::style::{contrast, mix, PRESETS};
 use crate::{
     input::{
         Input,
@@ -18,6 +19,12 @@ pub fn shortcut(c: char) -> Option<char> {
 const NUMBERS: [&str; 3] = ["1234567890", "!@#$%^&*()", "-_=+\\|/"];
 const ASCII: [&str; 3] = [r#"[]{}<>:;"'"#, r#"/\|?`~.,_-"#, "+=()*&#"];
 const OTHER: [&str; 3] = ["！？，。；：、…—·", "“”‘’《》【】（）", "￥€£×÷±√"];
+const TRACK: f64 = 154.;
+const LENGTH: f64 = 550.;
+pub fn adjust(rgb: &mut u32, shift: u32, x: f64) {
+    let v = (((x - TRACK) / LENGTH).clamp(0., 1.) * 255.).round() as u32;
+    *rgb = (*rgb & !(255 << shift)) | (v << shift);
+}
 pub struct Ui<'a, 'b> {
     pub c: Canvas<'a>,
     pub state: &'b Input,
@@ -39,10 +46,98 @@ impl Ui<'_, '_> {
         self.col(0x56727a, 0xa8c1ca)
     }
     fn accent(&self) -> u32 {
-        self.col(0x008c82, 0x65e4cf)
+        mix(
+            self.state.style.rgb,
+            self.col(0, 0xffffff),
+            self.col(38, 55),
+        )
     }
     fn press(&self) -> u32 {
-        self.col(0x98dfd6, 0x367776)
+        self.tint(43)
+    }
+    fn tint(&self, amount: u32) -> u32 {
+        let rgb = self.state.style.rgb;
+        let base = if self.state.night {
+            mix(0x17222e, mix(rgb, 0x99b6c9, 38), amount)
+        } else {
+            mix(0xffffff, mix(rgb, 0x607480, 18), amount)
+        };
+        base
+    }
+    fn palette(&mut self) {
+        let rgb = self.state.style.rgb;
+        for (i, (label, color)) in PRESETS.into_iter().enumerate() {
+            let x = 44. + 187. * i as f64;
+            let r = R(x, 380., 175., 69.);
+            self.buttons.push((r, Color(color)));
+            if color == rgb {
+                self.c.fill(r, 16., self.accent(), 1.)
+            }
+            self.c.fill(
+                R(x + 3., 383., 169., 63.),
+                13.,
+                self.col(0xffffff, 0x344958),
+                1.,
+            );
+            self.c.dot(x + 39.5, 414.5, 17.5, color);
+            self.c
+                .text(R(x + 58., 380., 100., 69.), label, 23., self.ink(), true);
+        }
+        self.c.fill(
+            R(44., 465., 790., 247.),
+            20.,
+            self.col(0xffffff, 0x273946),
+            1.,
+        );
+        for (i, (label, shift)) in [("红", 16), ("绿", 8), ("蓝", 0)].into_iter().enumerate() {
+            let y = 512. + 76. * i as f64;
+            let v = (rgb >> shift) & 255;
+            self.buttons
+                .push((R(TRACK - 26., y - 35., LENGTH + 52., 70.), Channel(shift)));
+            self.c
+                .text(R(56., y - 25., 74., 50.), label, 22., self.ink(), true);
+            self.c.text(
+                R(740., y - 25., 74., 50.),
+                &v.to_string(),
+                22.,
+                self.ink(),
+                false,
+            );
+            let base = rgb & !(255 << shift);
+            for j in 0..128 {
+                self.c.fill(
+                    R(
+                        TRACK + LENGTH * j as f64 / 128.,
+                        y - 10.,
+                        LENGTH / 128. + 1.,
+                        20.,
+                    ),
+                    0.,
+                    base | ((j * 2) << shift),
+                    1.,
+                );
+            }
+            let x = TRACK + LENGTH * v as f64 / 255.;
+            for (rad, color) in [(20., 0x263447), (18., 0xffffff), (13., rgb)] {
+                self.c.dot(x, y, rad, color);
+            }
+        }
+        self.c.fill(R(854., 465., 302., 132.), 18., rgb, 1.);
+        self.c.text(
+            R(854., 475., 302., 52.),
+            "强调色",
+            21.,
+            contrast(rgb),
+            false,
+        );
+        self.c.text(
+            R(854., 521., 302., 60.),
+            &format!("#{rgb:06X}"),
+            32.,
+            contrast(rgb),
+            true,
+        );
+        self.key(R(854., 613., 302., 96.), Settings, "完成");
     }
     fn lang(&self) -> &'static str {
         if self.state.zh {
@@ -125,7 +220,7 @@ impl Ui<'_, '_> {
     }
     fn bar(&mut self) {
         let s = self.state;
-        if s.desktop && !s.layer {
+        if s.desktop && !s.layer && !s.style.wide {
             self.buttons.push((R(260., 282., 680., 26.), Drag))
         }
         if s.form.is_empty() {
@@ -136,55 +231,89 @@ impl Ui<'_, '_> {
                 26.,
                 false,
             );
-            self.c.text(
-                R(110., 310., 100., 56.),
-                self.lang(),
-                21.,
-                self.muted(),
-                false,
-            );
-            if s.desktop {
-                for (i, (key, name)) in [
-                    (Esc, "Esc"),
-                    (Tab, "Tab"),
-                    (Delete, "Del"),
-                    (Settings, if s.settings { "返回" } else { "设置" }),
-                ]
-                .into_iter()
-                .enumerate()
-                {
-                    let r = R(220. + 85. * i as f64, 315., 76., 46.);
-                    self.buttons.push((r, key));
-                    self.c.fill(
-                        r,
-                        12.,
-                        if self.pressed == Some(key) {
-                            self.press()
-                        } else {
-                            self.col(0xd6e8ec, 0x324957)
-                        },
-                        1.,
-                    );
-                    self.c.text(r, name, 21., self.ink(), true);
-                }
-            }
-            for (i, (key, glyph)) in [(Left, "left"), (Up, "up"), (Down, "down"), (Right, "right")]
-                .into_iter()
-                .enumerate()
-            {
-                if !s.desktop && matches!(key, Up | Down) {
-                    continue;
-                }
-                self.action(
-                    R(723. + 72. * i as f64, 310., 64., 56.),
-                    key,
-                    glyph,
-                    26.,
+            if s.settings {
+                self.mode_button(
+                    R(955., 310., 115., 56.),
+                    if s.style.wide { "悬浮" } else { "铺满" },
+                );
+                self.c.text(
+                    R(110., 310., 240., 56.),
+                    if s.palette {
+                        "配色与调色板"
+                    } else {
+                        "键盘设置"
+                    },
+                    25.,
+                    self.ink(),
+                    true,
+                );
+                let r = R(377., 310., 155., 56.);
+                self.buttons
+                    .push((r, if s.palette { Palette } else { Settings }));
+                self.c.fill(r, 15., self.tint(17), 1.);
+                self.c.text(
+                    r,
+                    if s.palette {
+                        "返回设置"
+                    } else {
+                        "返回键盘"
+                    },
+                    21.,
+                    self.ink(),
+                    true,
+                );
+            } else {
+                self.c.text(
+                    R(110., 310., 100., 56.),
+                    self.lang(),
+                    21.,
+                    self.muted(),
                     false,
                 );
-            }
-            if s.desktop {
-                self.action(R(1010., 310., 60., 56.), Hide, "hide", 30., false)
+                if s.desktop {
+                    for (i, (key, name)) in [
+                        (Esc, "Esc"),
+                        (Tab, "Tab"),
+                        (Delete, "Del"),
+                        (Settings, "设置"),
+                    ]
+                    .into_iter()
+                    .enumerate()
+                    {
+                        let r = R(220. + 85. * i as f64, 315., 76., 46.);
+                        self.buttons.push((r, key));
+                        self.c.fill(
+                            r,
+                            12.,
+                            if self.pressed == Some(key) {
+                                self.press()
+                            } else {
+                                self.tint(15)
+                            },
+                            1.,
+                        );
+                        self.c.text(r, name, 21., self.ink(), true);
+                    }
+                }
+                for (i, (key, glyph)) in
+                    [(Left, "left"), (Up, "up"), (Down, "down"), (Right, "right")]
+                        .into_iter()
+                        .enumerate()
+                {
+                    if !s.desktop && matches!(key, Up | Down) {
+                        continue;
+                    }
+                    self.action(
+                        R(723. + 72. * i as f64, 310., 64., 56.),
+                        key,
+                        glyph,
+                        26.,
+                        false,
+                    );
+                }
+                if s.desktop && !s.style.wide {
+                    self.mode_button(R(995., 310., 85., 56.), "铺满");
+                }
             }
         } else {
             let mut x = 46.;
@@ -207,7 +336,7 @@ impl Ui<'_, '_> {
                 if self.pressed == Some(Word(n)) {
                     self.c.fill(r, 15., self.press(), 1.)
                 } else if n == 0 {
-                    self.c.fill(r, 15., self.col(0xcff2ea, 0x235452), 1.)
+                    self.c.fill(r, 15., self.tint(14), 1.)
                 }
                 self.c.text(
                     r,
@@ -236,25 +365,29 @@ impl Ui<'_, '_> {
                 )
             }
         }
-        if s.desktop {
+        if s.desktop && !(s.settings && s.style.wide) {
             let r = R(577., 310., 108., 56.);
             let r = if s.form.is_empty() {
                 r
             } else {
                 R(931., 310., 68., 56.)
             };
-            self.c.fill(
-                r,
-                18.,
-                if self.pressed == Some(Drag) {
-                    self.press()
-                } else {
-                    self.col(0xb9e8df, 0x265955)
-                },
-                1.,
-            );
-            self.buttons.push((r, Drag));
-            self.c.icon(r, "drag", 31., self.col(0x006960, 0xa2f8e6));
+            if s.style.wide {
+                self.mode_button(r, "悬浮");
+            } else {
+                self.c.fill(
+                    r,
+                    18.,
+                    if self.pressed == Some(Drag) {
+                        self.press()
+                    } else {
+                        self.tint(24)
+                    },
+                    1.,
+                );
+                self.buttons.push((r, Drag));
+                self.c.icon(r, "drag", 31., self.ink());
+            }
         }
         self.c.fill(
             R(1081., 323., 1.6, 30.),
@@ -262,13 +395,21 @@ impl Ui<'_, '_> {
             self.col(0xcadcdf, 0x47606a),
             1.,
         );
-        self.action(
-            R(1094., 307., 63., 62.),
-            if s.desktop { Close } else { Hide },
-            if s.desktop { "close" } else { "hide" },
-            29.,
-            false,
+        self.action(R(1094., 307., 63., 62.), Hide, "hide", 29., false);
+    }
+    fn mode_button(&mut self, r: R, label: &str) {
+        self.buttons.push((r, Width));
+        self.c.fill(
+            r,
+            16.,
+            if self.pressed == Some(Width) {
+                self.press()
+            } else {
+                self.tint(18)
+            },
+            1.,
         );
+        self.c.text(r, label, 21., self.ink(), true);
     }
     fn key(&mut self, mut r: R, k: Key, label: &str) {
         self.buttons.push((r, k));
@@ -278,15 +419,18 @@ impl Ui<'_, '_> {
             r = r.shift(0., 2.);
             self.press()
         } else if active {
-            0x008e84
+            self.state.style.rgb
         } else if special {
-            self.col(0xcfe1e4, 0x243846)
+            self.tint(19)
         } else {
             self.col(0xffffff, 0x344958)
         };
-        let ink = if active { 0xffffff } else { self.ink() };
-        self.c
-            .fill(r.shift(0., 3.), 15., self.col(0xbacecf, 0x101f2a), 1.);
+        let ink = if active {
+            contrast(self.state.style.rgb)
+        } else {
+            self.ink()
+        };
+        self.c.fill(r.shift(0., 3.), 15., self.tint(28), 1.);
         self.c.fill(r, 15., color, 1.);
         match k {
             Shift if self.state.caps => self.c.text(r, "CAPS", 23., ink, true),
@@ -350,22 +494,22 @@ impl Ui<'_, '_> {
             self.action(R(548., 626., 104., 78.), Hide, "hide", 40., true);
             return;
         }
-        for i in 1..=14 {
-            let t = i as f64;
-            self.c.fill(
-                R(22. - t, 290. - t, 1156. + 2. * t, 454. + 2. * t),
-                31. + t,
-                0x0a313b,
-                if i > 6 { 0.012 } else { 0.024 },
-            );
+        if s.style.wide {
+            self.c.fill(R(0., 280., 1200., 480.), 0., self.tint(9), 1.);
+        } else {
+            for i in 1..=14 {
+                let t = i as f64;
+                self.c.fill(
+                    R(22. - t, 290. - t, 1156. + 2. * t, 454. + 2. * t),
+                    31. + t,
+                    0x0a313b,
+                    if i > 6 { 0.012 } else { 0.024 },
+                );
+            }
+            self.c
+                .fill(R(22., 285., 1156., 454.), 31., self.tint(9), 1.);
         }
-        self.c.fill(
-            R(22., 285., 1156., 454.),
-            31.,
-            self.col(0xe8f3f5, 0x1c303e),
-            1.,
-        );
-        if s.desktop && !s.layer {
+        if s.desktop && !s.layer && !s.style.wide {
             self.c.fill(
                 R(571., 296., 58., 5.),
                 2.5,
@@ -374,6 +518,10 @@ impl Ui<'_, '_> {
             );
         }
         self.bar();
+        if s.settings && s.palette {
+            self.palette();
+            return;
+        }
         if s.settings {
             use crate::input::OptionKey::*;
             for (i, (opt, title, desc)) in [
@@ -426,7 +574,7 @@ impl Ui<'_, '_> {
                     1.,
                 );
             }
-            self.key(R(606., 606., 548., 100.), Settings, "返回键盘");
+            self.key(R(606., 606., 548., 100.), Palette, "配色与调色板");
             return;
         }
         if s.more {

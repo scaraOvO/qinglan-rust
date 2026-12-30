@@ -1,6 +1,7 @@
 mod desktop;
 mod input;
 mod paint;
+mod style;
 mod sys;
 mod tray;
 mod ui;
@@ -31,6 +32,7 @@ struct App {
     shown: bool,
     timer_active: bool,
     panel: [i32; 4],
+    floating: Option<(i32, i32)>,
     art: Art,
     model: Input,
     buttons: Vec<(Rect, Key)>,
@@ -89,16 +91,17 @@ impl App {
             let sw = gtk_widget_get_allocated_width(self.win);
             let sh = gtk_widget_get_allocated_height(self.win);
             let (w, h) = panel_size(sw, sh);
-            let [a, b, old_w, _] = self.panel;
-            let (x, y) = pos.unwrap_or_else(|| {
-                if old_w == 0 {
-                    ((sw - w) / 2, sh - h)
-                } else {
-                    (a, b)
-                }
-            });
-            let rect = [x.clamp(0, sw - w), y.clamp(0, sh - h), w, h];
-            if self.panel == rect {
+            let old_w = self.panel[2];
+            let default = ((sw - w) / 2, sh - h);
+            let (x, y) = pos.unwrap_or_else(|| *self.floating.get_or_insert(default));
+            let rect = if self.model.style.wide {
+                [0, sh - h, sw, h]
+            } else {
+                let xy = (x.clamp(0, sw - w), y.clamp(0, sh - h));
+                self.floating = Some(xy);
+                [xy.0, xy.1, w, h]
+            };
+            if self.panel == rect && pos.is_none() {
                 return;
             }
             if old_w != 0 {
@@ -106,12 +109,16 @@ impl App {
             }
             self.panel = rect;
             let [x, y, w, h] = rect;
-            let bounds = [
-                x + w * 22 / 1200,
-                y + h * 5 / 480,
-                w * 1156 / 1200,
-                h * 454 / 480,
-            ];
+            let bounds = if self.model.style.wide {
+                rect
+            } else {
+                [
+                    x + w * 22 / 1200,
+                    y + h * 5 / 480,
+                    w * 1156 / 1200,
+                    h * 454 / 480,
+                ]
+            };
             let region = cairo_region_create_rectangle(&bounds);
             gtk_widget_input_shape_combine_region(self.win, region);
             cairo_region_destroy(region);
@@ -127,8 +134,32 @@ impl App {
         if !self.model.queue.is_empty() {
             self.schedule()
         }
-        if k == Key::Close {
-            unsafe { gtk_main_quit() }
+        if k == Key::Width {
+            if self.model.layer {
+                self.place(Some(self.floating.unwrap_or_default()))
+            } else {
+                unsafe {
+                    let screen = gdk_screen_get_default();
+                    let (sw, sh) = (gdk_screen_get_width(screen), gdk_screen_get_height(screen));
+                    let (w, h) = panel_size(sw, sh);
+                    if self.model.style.wide {
+                        let (mut x, mut y) = (0, 0);
+                        gtk_window_get_position(self.win, &mut x, &mut y);
+                        self.floating = Some((x, y));
+                        gtk_window_resize(self.win, sw, h);
+                        gtk_window_move(self.win, 0, sh - h);
+                    } else {
+                        let (x, y) = self.floating.unwrap_or(((sw - w) / 2, sh - h));
+                        gtk_window_resize(self.win, w, h);
+                        gtk_window_move(self.win, x.clamp(0, sw - w), y.clamp(0, sh - h));
+                    }
+                }
+            }
+        }
+        if matches!(k, Key::Width | Key::Color(_) | Key::Channel(_)) {
+            if let Err(err) = self.model.style.save() {
+                eprintln!("保存外观失败：{err}")
+            }
         }
         self.refresh()
     }
@@ -143,6 +174,9 @@ impl App {
                     let (mut a, mut b) = (0, 0);
                     if key == Key::Drag && !self.model.layer {
                         unsafe { gtk_window_get_position(self.win, &mut a, &mut b) }
+                    }
+                    if let Key::Channel(shift) = key {
+                        ui::adjust(&mut self.model.style.rgb, shift, x)
                     }
                     self.schedule();
                     self.press = Some(Press {
@@ -163,6 +197,10 @@ impl App {
             3 => {
                 if let Some(p) = &mut self.press {
                     match p.key {
+                        Key::Channel(shift) => {
+                            ui::adjust(&mut self.model.style.rgb, shift, x);
+                            self.refresh()
+                        }
                         Key::Drag if self.model.layer => {
                             let (dx, dy) = p.offset;
                             self.place(Some(((px - dx).round() as i32, (py - dy).round() as i32)));
@@ -357,7 +395,7 @@ fn main() {
             "--desktop" | "--demo" | "--dark" | "--show" | "--toggle" | "--hide" | "--quit"
         )
     }) {
-        println!("qinglan 0.5.0 [--show|--toggle|--hide|--quit] [--dark] [--demo]\n默认仅驻留托盘，点击键盘图标显示或隐藏。");
+        println!("qinglan 0.6.0 [--show|--toggle|--hide|--quit] [--dark] [--demo]\n默认仅驻留托盘，点击键盘图标显示或隐藏。");
         return;
     }
     let dock = !args.iter().any(|a| a == "--demo");
@@ -401,6 +439,9 @@ fn main() {
         };
         let mut model = Input::new(dock);
         model.layer = layer;
+        if dock {
+            model.style = style::Style::load()
+        }
         model.night = args.iter().any(|a| a == "--dark");
         let win = gtk_window_new(0);
         let screen = gdk_screen_get_default();
@@ -430,6 +471,7 @@ fn main() {
             gtk_window_set_skip_taskbar_hint(win, 1);
             if !layer {
                 let (w, h) = panel_size(sw, sh);
+                let w = if model.style.wide { sw } else { w };
                 gtk_window_set_default_size(win, w, h);
                 gtk_window_move(win, (sw - w) / 2, sh - h)
             }
@@ -455,6 +497,7 @@ fn main() {
                 shown,
                 timer_active: false,
                 panel: [0; 4],
+                floating: None,
                 model,
                 desktop,
                 virtual_keys,
